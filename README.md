@@ -2,6 +2,9 @@
 
 The original Xbox kernel's exports, for titles that [bJIT](https://github.com/raonygamer/bJIT) runs. Generic to Xbox titles; developed around BLACK (2006) and its host, Blackout.
 
+> [!WARNING]
+> bKRNL is in early development and experimental. It implements only a handful of exports so far, its API changes without notice, and it is not ready for use outside its own development. Builds are tested on Linux.
+
 ## Target
 
 bJIT translates and runs a title's code; bKRNL is the kernel that code calls. `bkrnl::Kernel::attach` binds the exports bKRNL implements to the title's kernel imports in a `bjit::Recompiler`, and `start` runs the title's entry point on its first thread, with the processor control region, ETHREAD and TLS the Xbox kernel would give it. Exports that are not implemented stay unbound, so a title that calls one stops with its ordinal, which `bkrnl::exportName` turns into a name.
