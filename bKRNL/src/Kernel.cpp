@@ -55,7 +55,7 @@ namespace bkrnl
             Waits(Dispatch, Timers, DPCs, Objects, Threads, Memory.pool()),
             Runtime(Dispatch, Threads, Memory.pool(), Diagnostics),
             Exceptions(recompiler, Threads, Diagnostics),
-            HAL(recompiler, Threads, Diagnostics, SystemSettings{ .Widescreen = Options.Widescreen }),
+            HAL(recompiler, Threads, Diagnostics, SystemSettings{ .Widescreen = Options.Widescreen, .Speakers = Options.Speakers }),
             Sections(recompiler),
             IO(Names, Objects, Dispatch, Threads, Memory.pool()),
             Exports(recompiler, Threads)

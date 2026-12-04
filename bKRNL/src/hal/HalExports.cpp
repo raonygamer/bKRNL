@@ -85,6 +85,10 @@ namespace bkrnl
         constexpr std::uint32_t s_AVFlagWidescreen = 0x00010000;
         constexpr std::uint32_t s_AVFlagHDTV480p = 0x00080000;
         constexpr std::uint32_t s_QueryAVCapabilities = 6;
+        // XC_AUDIO_FLAGS: the speakers in the low word, the digital output's encodings above.
+        constexpr std::uint32_t s_AudioMono = 0x0001;
+        constexpr std::uint32_t s_AudioSurround = 0x0002;
+        constexpr std::uint32_t s_AudioDolbyDigital = 0x00010000;
         constexpr std::uint32_t s_SMCVideoModeHDTV = 1;
 
         // Interrupt vectors on the Xbox start above the processor's own, and the IRQL of a
@@ -156,6 +160,20 @@ namespace bkrnl
         return s_AVFlagHDTV480p | (m_Settings.Widescreen ? s_AVFlagWidescreen : 0);
     }
 
+    std::uint32_t HalExports::audioFlags() const noexcept
+    {
+        switch (m_Settings.Speakers)
+        {
+        case SpeakerLayout::Mono:
+            return s_AudioMono;
+        case SpeakerLayout::Surround:
+            return s_AudioSurround | s_AudioDolbyDigital;
+        case SpeakerLayout::Stereo:
+            break;
+        }
+        return 0;
+    }
+
     // NTSTATUS ExQueryNonVolatileSetting(ULONG ValueIndex, PULONG Type, PVOID Value,
     //     ULONG ValueLength, PULONG ResultLength)
     std::uint32_t HalExports::querySetting(std::uint32_t index, bjit::Address type, bjit::Address value, std::uint32_t length, bjit::Address resultLength) const
@@ -171,7 +189,7 @@ namespace bkrnl
             bjit::store(value + setting::EEPROMAVRegion, s_AVRefresh60Hz | s_AVStandardNTSCM);
             bjit::store(value + setting::EEPROMLanguage, setting::English);
             bjit::store(value + setting::EEPROMVideoFlags, videoFlags());
-            bjit::store<std::uint32_t>(value + setting::EEPROMAudioFlags, 0);
+            bjit::store(value + setting::EEPROMAudioFlags, audioFlags());
             storeIfGiven(type, setting::TypeBinary);
             storeIfGiven(resultLength, setting::EEPROMSize);
             return status::Success;
@@ -184,6 +202,9 @@ namespace bkrnl
             break;
         case setting::VideoFlags:
             result = videoFlags();
+            break;
+        case setting::AudioFlags:
+            result = audioFlags();
             break;
         case setting::DVDRegion:
             result = 1;

@@ -5,6 +5,8 @@
 #include "memory/KernelData.hpp"
 #include "threads/ThreadManager.hpp"
 
+#include <bkrnl/Kernel.hpp>
+
 #include <bjit/Recompiler.hpp>
 
 #include <atomic>
@@ -14,6 +16,7 @@ namespace bkrnl
     struct SystemSettings
     {
         bool Widescreen;
+        SpeakerLayout Speakers;
     };
 
     // The hardware abstraction layer and the system's data exports: the console's
@@ -37,6 +40,7 @@ namespace bkrnl
 
     private:
         std::uint32_t videoFlags() const noexcept;
+        std::uint32_t audioFlags() const noexcept;
         std::uint32_t querySetting(std::uint32_t index, bjit::Address type, bjit::Address value, std::uint32_t length, bjit::Address resultLength) const;
         // Ends the title, as returning to the dashboard or a fatal error does.
         void shutDown(bjit::CallFrame& frame, std::string_view reason);

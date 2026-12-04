@@ -20,6 +20,16 @@ namespace bkrnl
     // The public name of a kernel export, or empty when no export has the ordinal.
     BKRNL_API std::string_view exportName(std::uint32_t ordinal) noexcept;
 
+    // The speakers the console's audio setting names, which titles read to choose how they
+    // mix.
+    enum class SpeakerLayout : std::uint8_t
+    {
+        Stereo,
+        Mono,
+        // Surround, with Dolby Digital output enabled.
+        Surround
+    };
+
     struct KernelOptions
     {
         // The folder the title's disc is in, which it sees as \Device\CdRom0.
@@ -32,6 +42,8 @@ namespace bkrnl
         std::function<void(std::string_view)> Log;
         // The console's widescreen setting, which titles read to choose their aspect ratio.
         bool Widescreen = true;
+        // The console's audio setting.
+        SpeakerLayout Speakers = SpeakerLayout::Stereo;
     };
 
     // The Xbox kernel for the title loaded in a bJIT Recompiler. It binds its exports to the
