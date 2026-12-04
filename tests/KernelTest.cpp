@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string_view>
+#include <vector>
 
 namespace bkrnl::tests
 {
@@ -187,8 +188,18 @@ namespace bkrnl::tests
             std::memcpy(data.data() + 0x70, "XBOX", 4);
             bjit::Recompiler recompiler;
             BKRNL_CHECK(recompiler.loadXBE(bjit::XBEImage::parse(TitleImage::build(s_FilesCode, { 190, 236, 219, 187, 258 }, data)).value()));
+            // The read lands in memory whose writes are tracked, where the host supports it,
+            // which on Windows keeps its pages read-only until written.
+            const bjit::Address markerPage = s_Markers & ~0xFFFu;
+            const bool tracked = recompiler.trackTitleWrites(markerPage, 0x1000).has_value();
             const auto stop = runTitle(recompiler, KernelOptions{ .DiscRoot = {}, .StorageRoot = storage, .Log = {}, .Widescreen = true });
             BKRNL_CHECK(stop && stop->Reason == bjit::StopReason::ThreadExit);
+            if (tracked)
+            {
+                std::vector<bjit::AddressRange> written;
+                BKRNL_CHECK(recompiler.takeTitleWrites(markerPage, 0x1000, written));
+                BKRNL_CHECK(!written.empty());
+            }
             BKRNL_CHECK(marker(0) == 0);
             BKRNL_CHECK(marker(1) == 0);
             BKRNL_CHECK(marker(2) == 0);
