@@ -80,6 +80,18 @@ namespace bkrnl::tests
 
             BKRNL_CHECK(!kernel->setEvent(0));
             BKRNL_CHECK(!kernel->setEvent(0x1234));
+
+            // An event laid out inline, as a library does: a notification event, not
+            // signalled, with an empty wait list.
+            const bjit::Address event = kernel->allocatePool(0x10);
+            BKRNL_CHECK(event != 0);
+            bjit::store<std::uint32_t>(event, 0x00040000);
+            bjit::store<std::uint32_t>(event + 4, 0);
+            bjit::store<std::uint32_t>(event + 8, event + 8);
+            bjit::store<std::uint32_t>(event + 12, event + 8);
+            kernel->setEventObject(event);
+            BKRNL_CHECK(bjit::load<std::int32_t>(event + 4) == 1);
+            kernel->freePool(event);
         });
 
         // Assembled from titles/Exceptions.s: raises an exception through two handlers, the

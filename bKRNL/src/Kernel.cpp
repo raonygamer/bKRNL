@@ -201,6 +201,11 @@ namespace bkrnl
         return true;
     }
 
+    void Kernel::setEventObject(bjit::Address event)
+    {
+        m_State->Dispatch.setEvent(event);
+    }
+
     Result<void> Kernel::start()
     {
         const bjit::XBEImage& image = *m_State->Recompiler.image();

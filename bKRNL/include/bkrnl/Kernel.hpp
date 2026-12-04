@@ -87,6 +87,10 @@ namespace bkrnl
         // that complete the title's requests, such as an audio library's packets. Safe to
         // call from any thread. Fails with false when the handle names no event.
         BKRNL_API bool setEvent(std::uint32_t handle);
+        // Sets the KEVENT at event, one the title or its libraries laid out in title memory
+        // without a handle, as KeSetEvent does: for replacements that stand in for an
+        // interrupt, such as a display's vertical blank. Safe to call from any thread.
+        BKRNL_API void setEventObject(bjit::Address event);
 
     private:
         struct State;
