@@ -128,7 +128,7 @@ bKRNL implements the original Xbox kernel's exports for titles that bJIT runs. I
 
 ### Platforms
 
-Implement host-facing parts natively per platform, as [CONVENTIONS.md](CONVENTIONS.md#platforms) describes. Test on Linux for now.
+Write the kernel once over a native per-platform host backend, as [CONVENTIONS.md](CONVENTIONS.md#platforms) describes, so that there are never two kernels to maintain. Test on Linux for now.
 
 Never commit retail game media, executables or code derived from them.
 
