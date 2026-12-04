@@ -11,8 +11,7 @@
 #include <vector>
 
 // The host backend's files: the file system primitives the IO manager builds the title's
-// files on. Linux implements them natively; Windows does not implement them yet and fails
-// every call with NotImplemented.
+// files on, implemented natively on Linux and on Windows.
 namespace bkrnl::host
 {
     enum class FileError : std::uint8_t
