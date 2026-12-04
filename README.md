@@ -3,13 +3,38 @@
 The original Xbox kernel's exports, for titles that [bJIT](https://github.com/raonygamer/bJIT) runs. Generic to Xbox titles; developed around BLACK (2006) and its host, Blackout.
 
 > [!WARNING]
-> bKRNL is in early development and experimental. It implements the exports one title needs so far, its API changes without notice, and it is not ready for use outside its own development. Builds are tested on Linux.
+> bKRNL is in early development and experimental. It implements the exports one title needs so far, its API changes without notice, and it is not ready for use outside its own development. Builds are tested on Linux; on Windows the kernel builds, but its host file backend is not implemented yet and fails every file operation with `STATUS_NOT_IMPLEMENTED`.
 
 ## Target
 
-bJIT translates and runs a title's code; bKRNL is the kernel that code calls. `bkrnl::Kernel::attach` takes `KernelOptions`: the host folders for the disc and the hard disk partitions, a log sink for debug output, and console settings. It binds the exports bKRNL implements to the title's kernel imports in a `bjit::Recompiler`, and `start` runs the title's entry point on its first thread, with the processor control region, ETHREAD and TLS the Xbox kernel would give it. Exports that are not implemented stay unbound, so a title that calls one stops with its ordinal, which `bkrnl::exportName` turns into a name.
+bJIT translates and runs a title's code; bKRNL is the kernel that code calls. `bkrnl::Kernel::attach` binds the exports bKRNL implements to the title's kernel imports in a `bjit::Recompiler`, and `start` runs the title's entry point on its first thread, with the processor control region, ETHREAD and TLS the Xbox kernel would give it. Exports that are not implemented stay unbound, so a title that calls one stops with its ordinal, which `bkrnl::exportName` turns into a name.
 
-Implemented so far: `PsCreateSystemThreadEx`, `PsTerminateSystemThread` and `NtClose`.
+`KernelOptions` gives the kernel its host side:
+
+| Option | Meaning |
+| --- | --- |
+| `DiscRoot` | The folder the title sees as its disc, `\Device\CdRom0` |
+| `StorageRoot` | The folder for the hard disk: `Partition1` to `Partition7` as subfolders, and the disk's own sectors in `Partition0.bin` |
+| `Log` | Receives the title's `DbgPrint` output and the kernel's diagnostics; standard error without one |
+| `Widescreen` | The console setting titles read to choose their aspect ratio |
+
+The kernel is written once, over a small host backend per platform; see [CONVENTIONS.md](CONVENTIONS.md).
+
+## What it implements
+
+Every kernel import of BLACK is bound. With them, BLACK runs through the XDK's startup, mounting its save and cache drives and reading the console settings, to the point where its own Direct3D library starts the GPU, which is the embedder's to replace.
+
+| Subsystem | Covers |
+| --- | --- |
+| Memory | The Xbox address space, a physical page budget, pool, contiguous and virtual memory |
+| Dispatcher | Waits on events, semaphores, mutants, timers and threads; DPCs on a kernel DPC thread; alertable waits and user APCs |
+| Objects | Handles, pointer references, named objects and the object types |
+| Threads | Thread creation, suspension, priorities, IRQL, and the end of the title when its last thread ends |
+| IO | The disc, the hard disk and its partitions over host folders, symbolic links, synchronous and asynchronous file IO, directory listing, volume queries, and formatting a partition |
+| Runtime library | Critical sections, strings, time conversion, status codes, `DbgPrint`, and structured exception dispatch and unwinding |
+| HAL and system | AV and interrupt setup, non-volatile settings, shutdown, timing, the console's data exports, SHA-1 and HMAC, and section loading |
+
+Hardware that the XDK's own libraries drive, such as the GPU and the audio processor, is not emulated: interrupts can be connected but never fire.
 
 The shared library is `libbkrnl.so` on Linux and `bKRNL.dll` on Windows. It links the shared bJIT, so that the kernel and its embedder share one recompiler.
 
@@ -18,7 +43,7 @@ The shared library is `libbkrnl.so` on Linux and `bKRNL.dll` on Windows. It link
 | Path | Contents |
 | --- | --- |
 | [bKRNL/](bKRNL/) | The library: static (`bKRNL::bKRNL`) and shared (`bKRNL::Shared`) |
-| [tests/](tests/) | Unit tests, no game media needed |
+| [tests/](tests/) | Unit tests and title code run on the kernel, from XBEs built in memory, no game media needed |
 | [cmake/](cmake/) | Dependency setup and toolchains |
 | [vendor/](vendor/) | bJIT, used when bKRNL builds on its own |
 
