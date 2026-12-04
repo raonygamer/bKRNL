@@ -40,10 +40,17 @@ namespace bkrnl
             return m_Body;
         }
 
-        // Whether waits on it go through the dispatcher; others are always signaled.
+        // Whether its body is a dispatcher object.
         bool isDispatcherObject() const noexcept
         {
             return m_Type <= ObjectType::Thread;
+        }
+
+        // The dispatcher object a wait on it waits for, or zero when such waits are always
+        // satisfied.
+        virtual bjit::Address waitObject() const noexcept
+        {
+            return isDispatcherObject() ? m_Body : 0;
         }
 
     protected:

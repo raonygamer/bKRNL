@@ -17,6 +17,10 @@ set(BKRNL_SOURCES
     src/exports/ExportTable.cpp
     src/hal/HalExports.cpp
     src/image/SectionExports.cpp
+    src/io/FileObject.cpp
+    src/io/IOExports.cpp
+    src/io/IOQueue.cpp
+    src/io/ObjectNamespace.cpp
     src/memory/ContiguousMemory.cpp
     src/memory/KernelData.cpp
     src/memory/MemoryManager.cpp
@@ -27,12 +31,20 @@ set(BKRNL_SOURCES
     src/objects/HandleTable.cpp
     src/objects/ObjectManager.cpp
     src/rtl/DOSErrors.cpp
+    src/rtl/ExceptionDispatcher.cpp
     src/rtl/Format.cpp
     src/rtl/RtlExports.cpp
     src/rtl/TimeFields.cpp
     src/threads/KernelThread.cpp
     src/threads/ThreadManager.cpp
 )
+
+# The host backend, one implementation per platform.
+if(WIN32)
+    list(APPEND BKRNL_SOURCES src/host/HostFileWindows.cpp)
+else()
+    list(APPEND BKRNL_SOURCES src/host/HostFilePOSIX.cpp)
+endif()
 
 # The static and shared libraries compile separately because their export decoration differs.
 function(bkrnl_configure_library target bjit_target)

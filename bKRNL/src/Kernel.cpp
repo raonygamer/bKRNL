@@ -9,8 +9,11 @@
 #include "exports/ExportTable.hpp"
 #include "hal/HalExports.hpp"
 #include "image/SectionExports.hpp"
+#include "io/IOExports.hpp"
+#include "io/ObjectNamespace.hpp"
 #include "memory/MemoryManager.hpp"
 #include "objects/ObjectManager.hpp"
+#include "rtl/ExceptionDispatcher.hpp"
 #include "rtl/RtlExports.hpp"
 #include "threads/ThreadManager.hpp"
 
@@ -51,8 +54,10 @@ namespace bkrnl
             Threads(recompiler, Memory.system(), Objects, Dispatch, DPCs),
             Waits(Dispatch, Timers, DPCs, Objects, Threads, Memory.pool()),
             Runtime(Dispatch, Threads, Memory.pool(), Diagnostics),
+            Exceptions(recompiler, Threads, Diagnostics),
             HAL(recompiler, Threads, Diagnostics, SystemSettings{ .Widescreen = Options.Widescreen }),
             Sections(recompiler),
+            IO(Names, Objects, Dispatch, Threads, Memory.pool()),
             Exports(recompiler, Threads)
         {
         }
@@ -68,8 +73,11 @@ namespace bkrnl
         ThreadManager Threads;
         DispatcherExports Waits;
         RtlExports Runtime;
+        ExceptionDispatcher Exceptions;
         HalExports HAL;
         SectionExports Sections;
+        ObjectNamespace Names;
+        IOExports IO;
         ExportTable Exports;
     };
 
@@ -93,6 +101,7 @@ namespace bkrnl
         kernel.Objects.initialize(kernel.Memory.data());
         kernel.HAL.initialize(kernel.Memory.data());
         kernel.Sections.initialize();
+        kernel.Names.initialize(kernel.Memory.data(), kernel.Options.DiscRoot, kernel.Options.StorageRoot);
         auto callbacks = recompiler.setExecutionCallbacks({
             .StopRequested = [&kernel]
         {
@@ -114,9 +123,11 @@ namespace bkrnl
         kernel.Threads.bindExports(kernel.Exports);
         kernel.Waits.bind(kernel.Exports);
         kernel.Runtime.bind(kernel.Exports);
+        kernel.Exceptions.bind(kernel.Exports);
         kernel.HAL.bind(kernel.Exports);
         kernel.Sections.bind(kernel.Exports);
         bindCryptoExports(kernel.Exports);
+        kernel.IO.bind(kernel.Exports);
         return Kernel(std::move(state));
     }
 

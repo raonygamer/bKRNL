@@ -1,26 +1,55 @@
-#include <bkrnl/Kernel.hpp>
+#include "Check.hpp"
 
-#include <cstdlib>
 #include <print>
+#include <string>
+#include <vector>
 
-int main()
+namespace bkrnl::tests
 {
-    int failures = 0;
-    const auto check = [&](bool condition, const char* expression)
+    namespace
+    {
+        struct Registered
+        {
+            std::string Name;
+            std::function<void()> Body;
+        };
+
+        std::vector<Registered>& registry()
+        {
+            static std::vector<Registered> s_Registry;
+            return s_Registry;
+        }
+
+        int s_Failures = 0;
+    }
+
+    int failures() noexcept
+    {
+        return s_Failures;
+    }
+
+    void check(bool condition, std::string_view expression, std::source_location location)
     {
         if (!condition)
         {
-            failures++;
-            std::println(stderr, "check failed: {}", expression);
+            s_Failures++;
+            std::println(stderr, "{}:{}: check failed: {}", location.file_name(), location.line(), expression);
         }
-    };
-    check(bkrnl::exportName(255) == "PsCreateSystemThreadEx", "ordinal 255 is PsCreateSystemThreadEx");
-    check(bkrnl::exportName(187) == "NtClose", "ordinal 187 is NtClose");
-    check(bkrnl::exportName(0).empty(), "ordinal 0 has no name");
-    check(bkrnl::exportName(1000).empty(), "ordinals past the table have no name");
+    }
 
-    bjit::Recompiler recompiler;
-    auto kernel = bkrnl::Kernel::attach(recompiler);
-    check(!kernel && kernel.error().Code == bjit::ErrorCode::NotLoaded, "attaching needs a loaded image");
-    return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+    TestCase::TestCase(std::string_view name, std::function<void()> body)
+    {
+        registry().push_back({ std::string(name), std::move(body) });
+    }
+}
+
+int main()
+{
+    for (const auto& test : bkrnl::tests::registry())
+    {
+        const int before = bkrnl::tests::failures();
+        test.Body();
+        std::println("{} {}", bkrnl::tests::failures() == before ? "pass" : "FAIL", test.Name);
+    }
+    return bkrnl::tests::failures() == 0 ? 0 : 1;
 }

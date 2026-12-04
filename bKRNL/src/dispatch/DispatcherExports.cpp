@@ -68,7 +68,7 @@ namespace bkrnl
         {
             return std::nullopt;
         }
-        return object->isDispatcherObject() ? object->body() : 0;
+        return object->waitObject();
     }
 
     std::uint32_t DispatcherExports::waitForObject(bjit::CallFrame& frame, bjit::Address object, bool alertable, bjit::Address timeout)
