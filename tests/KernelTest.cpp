@@ -69,9 +69,15 @@ namespace bkrnl::tests
             BKRNL_CHECK(contiguous >= 0x80000000 && contiguous % 0x10000 == 0);
             bjit::store<std::uint32_t>(contiguous + 0x4FFC, 0x12345678);
             BKRNL_CHECK(bjit::load<std::uint32_t>(contiguous + 0x4FFC) == 0x12345678);
+            // The same memory, write-combined, as the Direct3D library locks it.
+            const bjit::Address writeCombined = contiguous - 0x80000000 + 0xF0000000;
+            BKRNL_CHECK(bjit::load<std::uint32_t>(writeCombined + 0x4FFC) == 0x12345678);
+            bjit::store<std::uint32_t>(writeCombined + 0x10, 0xABCD);
+            BKRNL_CHECK(bjit::load<std::uint32_t>(contiguous + 0x10) == 0xABCD);
             BKRNL_CHECK(kernel->allocateContiguous(0x1000, 0x3000) == 0);
             kernel->freeContiguous(contiguous);
             BKRNL_CHECK(kernel->allocateContiguous(0x5000, 0x10000) == contiguous);
+            BKRNL_CHECK(bjit::load<std::uint32_t>(writeCombined + 0x10) == 0);
 
             const bjit::Address header = kernel->allocatePool(0x18);
             BKRNL_CHECK(header != 0);

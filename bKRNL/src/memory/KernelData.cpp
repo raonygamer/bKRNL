@@ -22,7 +22,12 @@ namespace bkrnl
 
     bjit::Result<void> KernelData::reserve()
     {
-        auto reserved = m_Recompiler.reserveTitleMemoryAt(space::PhysicalBase, space::KernelDataSize);
+        auto reserved = m_Recompiler.reserveMirroredTitleMemoryAt(space::PhysicalBase, space::WriteCombinedBase, space::KernelDataSize);
+        m_Mirrored = reserved.has_value();
+        if (!reserved)
+        {
+            reserved = m_Recompiler.reserveTitleMemoryAt(space::PhysicalBase, space::KernelDataSize);
+        }
         if (!reserved)
         {
             return std::unexpected(std::move(reserved.error()));

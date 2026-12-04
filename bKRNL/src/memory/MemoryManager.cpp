@@ -56,7 +56,7 @@ namespace bkrnl
         m_Physical(space::PhysicalSize / space::PageSize),
         m_Data(recompiler),
         m_System(recompiler, m_Physical, space::SystemBase, space::SystemSize),
-        m_PhysicalWindow(recompiler, m_Physical, s_ContiguousBase, space::PhysicalSize - space::KernelDataSize),
+        m_PhysicalWindow(recompiler, m_Physical, s_ContiguousBase, space::PhysicalSize - space::KernelDataSize, space::writeCombined(s_ContiguousBase)),
         m_Pool(m_System),
         m_Contiguous(m_PhysicalWindow),
         m_Virtual(recompiler, m_Physical)
@@ -137,10 +137,22 @@ namespace bkrnl
         // ULONG_PTR MmGetPhysicalAddress(PVOID BaseAddress)
         exports.bind(ordinal::MmGetPhysicalAddress, CallingConvention::Stdcall, 1, [](CallFrame& frame)
         {
-            // Only the physical window has physical addresses; elsewhere hardware that
-            // would use them is not emulated, so the address passes through unchanged.
+            // Only the physical window and its write-combined view have physical addresses;
+            // elsewhere hardware that would use them is not emulated, so the address passes
+            // through unchanged.
             const bjit::Address address = frame.argument(0);
-            frame.returns(address >= space::PhysicalBase && address < s_PhysicalEnd ? address - space::PhysicalBase : address);
+            if (address >= space::PhysicalBase && address < s_PhysicalEnd)
+            {
+                frame.returns(address - space::PhysicalBase);
+            }
+            else if (address >= space::WriteCombinedBase && address - space::WriteCombinedBase < space::PhysicalSize)
+            {
+                frame.returns(address - space::WriteCombinedBase);
+            }
+            else
+            {
+                frame.returns(address);
+            }
         });
         // VOID MmLockUnlockBufferPages(PVOID BaseAddress, SIZE_T NumberOfBytes, BOOLEAN UnlockPages)
         // VOID MmLockUnlockPhysicalPage(ULONG_PTR PhysicalAddress, BOOLEAN UnlockPage)

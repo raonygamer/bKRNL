@@ -27,7 +27,7 @@ Every kernel import of BLACK is bound. With them, BLACK runs through the XDK's s
 
 | Subsystem | Covers |
 | --- | --- |
-| Memory | The Xbox address space, a physical page budget, pool, contiguous and virtual memory |
+| Memory | The Xbox address space, with physical memory seen both cached and write-combined, a physical page budget, pool, contiguous and virtual memory |
 | Dispatcher | Waits on events, semaphores, mutants, timers and threads; DPCs on a kernel DPC thread; alertable waits and user APCs |
 | Objects | Handles, pointer references, named objects and the object types |
 | Threads | Thread creation, suspension, priorities, IRQL, and the end of the title when its last thread ends |

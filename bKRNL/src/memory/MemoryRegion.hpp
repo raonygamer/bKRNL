@@ -17,13 +17,21 @@ namespace bkrnl
     class MemoryRegion
     {
     public:
-        MemoryRegion(bjit::Recompiler& recompiler, PhysicalMemory& physical, bjit::Address base, std::uint32_t size) noexcept;
+        // A region with a mirror is also seen there, where the host can map it twice.
+        MemoryRegion(bjit::Recompiler& recompiler, PhysicalMemory& physical, bjit::Address base, std::uint32_t size, bjit::Address mirror = 0) noexcept;
         MemoryRegion(const MemoryRegion&) = delete;
         MemoryRegion& operator=(const MemoryRegion&) = delete;
         ~MemoryRegion();
 
-        // Reserves the range. Fails with AddressInUse when anything is mapped there.
+        // Reserves the range, and its mirror where it has one and the host can map it; see
+        // mirrored. Fails with AddressInUse when anything is mapped in the range.
         bjit::Result<void> reserve();
+
+        // Whether the region is also seen at its mirror.
+        bool mirrored() const noexcept
+        {
+            return m_Mirrored;
+        }
 
         // Commits pages within bounds, aligned, or returns nothing when the range or physical
         // memory is exhausted.
@@ -47,7 +55,9 @@ namespace bkrnl
         PhysicalMemory& m_Physical;
         bjit::Address m_Base;
         std::uint32_t m_Size;
+        bjit::Address m_Mirror;
         bool m_Reserved = false;
+        bool m_Mirrored = false;
         std::mutex m_Mutex;
         PageAllocator m_Pages;
     };

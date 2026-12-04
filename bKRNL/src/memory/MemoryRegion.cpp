@@ -4,11 +4,12 @@
 
 namespace bkrnl
 {
-    MemoryRegion::MemoryRegion(bjit::Recompiler& recompiler, PhysicalMemory& physical, bjit::Address base, std::uint32_t size) noexcept :
+    MemoryRegion::MemoryRegion(bjit::Recompiler& recompiler, PhysicalMemory& physical, bjit::Address base, std::uint32_t size, bjit::Address mirror) noexcept :
         m_Recompiler(recompiler),
         m_Physical(physical),
         m_Base(base),
         m_Size(size),
+        m_Mirror(mirror),
         m_Pages(base, size / space::PageSize)
     {
     }
@@ -23,6 +24,14 @@ namespace bkrnl
 
     bjit::Result<void> MemoryRegion::reserve()
     {
+        if (m_Mirror)
+        {
+            if (m_Recompiler.reserveMirroredTitleMemoryAt(m_Base, m_Mirror, m_Size))
+            {
+                m_Reserved = m_Mirrored = true;
+                return {};
+            }
+        }
         auto reserved = m_Recompiler.reserveTitleMemoryAt(m_Base, m_Size);
         if (!reserved)
         {

@@ -23,6 +23,12 @@ namespace bkrnl
         bjit::Result<void> initialize();
         void bindExports(ExportTable& exports);
 
+        // Whether physical memory is also seen write-combined, at space::WriteCombinedBase.
+        bool writeCombinedMapped() const noexcept
+        {
+            return m_Data.mirrored() && m_PhysicalWindow.mirrored();
+        }
+
         PhysicalMemory& physical() noexcept
         {
             return m_Physical;

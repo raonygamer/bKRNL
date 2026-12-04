@@ -23,7 +23,14 @@ namespace bkrnl
         KernelData& operator=(const KernelData&) = delete;
         ~KernelData();
 
+        // Reserves the area, also seen in the write-combined view where the host can map
+        // it twice; see mirrored.
         bjit::Result<void> reserve();
+
+        bool mirrored() const noexcept
+        {
+            return m_Mirrored;
+        }
 
         // Zeroed bytes; throws std::bad_alloc when the area is exhausted, which only a bug
         // in the kernel can cause.
@@ -32,6 +39,7 @@ namespace bkrnl
     private:
         bjit::Recompiler& m_Recompiler;
         bool m_Reserved = false;
+        bool m_Mirrored = false;
         std::mutex m_Mutex;
         bjit::Address m_Next = 0;
     };

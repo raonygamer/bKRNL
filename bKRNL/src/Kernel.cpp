@@ -98,6 +98,10 @@ namespace bkrnl
         {
             return std::unexpected(std::move(initialized.error()));
         }
+        if (!kernel.Memory.writeCombinedMapped())
+        {
+            kernel.Diagnostics.write("kernel: the host cannot map physical memory twice; its write-combined view is missing");
+        }
         kernel.Objects.initialize(kernel.Memory.data());
         kernel.HAL.initialize(kernel.Memory.data());
         kernel.Sections.initialize();
