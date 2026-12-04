@@ -190,6 +190,17 @@ namespace bkrnl
         m_State->Memory.pool().free(address);
     }
 
+    bool Kernel::setEvent(std::uint32_t handle)
+    {
+        const auto object = m_State->Objects.reference(handle);
+        if (!object || object->type() != ObjectType::Event)
+        {
+            return false;
+        }
+        m_State->Dispatch.setEvent(object->body());
+        return true;
+    }
+
     Result<void> Kernel::start()
     {
         const bjit::XBEImage& image = *m_State->Recompiler.image();

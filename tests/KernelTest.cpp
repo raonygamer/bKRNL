@@ -77,6 +77,9 @@ namespace bkrnl::tests
             BKRNL_CHECK(header != 0);
             bjit::store<std::uint32_t>(header + 0x14, 1);
             kernel->freePool(header);
+
+            BKRNL_CHECK(!kernel->setEvent(0));
+            BKRNL_CHECK(!kernel->setEvent(0x1234));
         });
 
         // Assembled from titles/Exceptions.s: raises an exception through two handlers, the

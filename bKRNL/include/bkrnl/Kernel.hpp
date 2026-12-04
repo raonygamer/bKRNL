@@ -71,6 +71,11 @@ namespace bkrnl
         BKRNL_API bjit::Address allocatePool(std::uint32_t size);
         BKRNL_API void freePool(bjit::Address address) noexcept;
 
+        // Signals the event the title's handle names, as NtSetEvent does, for replacements
+        // that complete the title's requests, such as an audio library's packets. Safe to
+        // call from any thread. Fails with false when the handle names no event.
+        BKRNL_API bool setEvent(std::uint32_t handle);
+
     private:
         struct State;
 
