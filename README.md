@@ -1,6 +1,6 @@
 # bKRNL
 
-The original Xbox kernel's exports, for titles that [bJIT](https://github.com/raonygamer/bJIT) runs. Generic to Xbox titles; developed around BLACK (2006) and its host, Blackout.
+The original Xbox kernel's exports, for titles that [bJIT](https://github.com/raonygamer/bJIT) runs. Generic to Xbox titles; developed around BLACK (2006) and its host, [Blackout](https://github.com/raonygamer/blackout).
 
 > [!WARNING]
 > bKRNL is in early development and experimental. It implements the exports one title needs so far, its API changes without notice, and it is not ready for use outside its own development. Builds are tested on Linux; on Windows the kernel builds, but its host file backend is not implemented yet and fails every file operation with `STATUS_NOT_IMPLEMENTED`.
@@ -23,7 +23,7 @@ The kernel is written once, over a small host backend per platform; see [CONVENT
 
 ## What it implements
 
-Every kernel import of BLACK is bound. With them, BLACK runs through the XDK's startup, mounting its save and cache drives and reading the console settings, to the point where its own Direct3D library starts the GPU, which is the embedder's to replace.
+Every kernel import of BLACK is bound. With them, BLACK runs through the XDK's startup, mounting its save and cache drives and reading the console settings. The libraries that drive the console's hardware, such as Direct3D and DirectSound, are the embedder's to replace; with Blackout replacing them, BLACK plays its videos and menus and runs into gameplay.
 
 | Subsystem | Covers |
 | --- | --- |
