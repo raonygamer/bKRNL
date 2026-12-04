@@ -17,6 +17,7 @@ bJIT translates and runs a title's code; bKRNL is the kernel that code calls. `b
 | `StorageRoot` | The folder for the hard disk: `Partition1` to `Partition7` as subfolders, and the disk's own sectors in `Partition0.bin` |
 | `Log` | Receives the title's `DbgPrint` output and the kernel's diagnostics; standard error without one |
 | `Widescreen` | The console setting titles read to choose their aspect ratio |
+| `Speakers` | The console's audio setting, stereo, mono or surround, which titles read to choose how they mix |
 
 The kernel is written once, over a small host backend per platform; see [CONVENTIONS.md](CONVENTIONS.md).
 
