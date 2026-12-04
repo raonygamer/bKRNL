@@ -166,6 +166,30 @@ namespace bkrnl
         m_State.reset();
     }
 
+    bjit::Address Kernel::allocateContiguous(std::uint32_t size, std::uint32_t alignment)
+    {
+        if (alignment & (alignment - 1))
+        {
+            return 0;
+        }
+        return m_State->Memory.contiguous().allocate(size, 0, 0xFFFFFFFF, alignment, memory::ReadWrite);
+    }
+
+    void Kernel::freeContiguous(bjit::Address address) noexcept
+    {
+        m_State->Memory.contiguous().free(address);
+    }
+
+    bjit::Address Kernel::allocatePool(std::uint32_t size)
+    {
+        return m_State->Memory.pool().allocate(size);
+    }
+
+    void Kernel::freePool(bjit::Address address) noexcept
+    {
+        m_State->Memory.pool().free(address);
+    }
+
     Result<void> Kernel::start()
     {
         const bjit::XBEImage& image = *m_State->Recompiler.image();

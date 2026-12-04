@@ -58,6 +58,19 @@ namespace bkrnl
         // it has loaded the title. Wait for the title with Recompiler::waitForStop.
         BKRNL_API Result<void> start();
 
+        // Title memory for the embedder's replacements of the title's libraries, such as the
+        // frame buffers of a graphics library, taken from the console's memory as the title's
+        // own allocations are. Safe to call from any thread.
+        //
+        // Contiguous memory sits in the physical window, at 0x80000000 plus its physical
+        // address, aligned to alignment, a power of two of at least a page. Fails with 0.
+        BKRNL_API bjit::Address allocateContiguous(std::uint32_t size, std::uint32_t alignment = 0x1000);
+        BKRNL_API void freeContiguous(bjit::Address address) noexcept;
+        // Pool memory, for small objects the title reads, such as resource headers. Fails
+        // with 0.
+        BKRNL_API bjit::Address allocatePool(std::uint32_t size);
+        BKRNL_API void freePool(bjit::Address address) noexcept;
+
     private:
         struct State;
 

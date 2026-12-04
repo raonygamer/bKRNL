@@ -52,6 +52,33 @@ namespace bkrnl::tests
             BKRNL_CHECK(!kernel && kernel.error().Code == bjit::ErrorCode::NotLoaded);
         });
 
+        const TestCase s_EmbedderMemory("The embedder takes title memory from the kernel", []
+        {
+            constexpr std::uint8_t code[] = { 0xC3 }; // ret
+            bjit::Recompiler recompiler;
+            BKRNL_CHECK(recompiler.loadXBE(bjit::XBEImage::parse(TitleImage::build(code, {})).value()));
+            auto kernel = Kernel::attach(recompiler, { .Log = [](std::string_view)
+            {
+            } });
+            BKRNL_CHECK(kernel);
+            if (!kernel)
+            {
+                return;
+            }
+            const bjit::Address contiguous = kernel->allocateContiguous(0x5000, 0x10000);
+            BKRNL_CHECK(contiguous >= 0x80000000 && contiguous % 0x10000 == 0);
+            bjit::store<std::uint32_t>(contiguous + 0x4FFC, 0x12345678);
+            BKRNL_CHECK(bjit::load<std::uint32_t>(contiguous + 0x4FFC) == 0x12345678);
+            BKRNL_CHECK(kernel->allocateContiguous(0x1000, 0x3000) == 0);
+            kernel->freeContiguous(contiguous);
+            BKRNL_CHECK(kernel->allocateContiguous(0x5000, 0x10000) == contiguous);
+
+            const bjit::Address header = kernel->allocatePool(0x18);
+            BKRNL_CHECK(header != 0);
+            bjit::store<std::uint32_t>(header + 0x14, 1);
+            kernel->freePool(header);
+        });
+
         // Assembled from titles/Exceptions.s: raises an exception through two handlers, the
         // outer of which unwinds the inner and resumes past both.
         // clang-format off
