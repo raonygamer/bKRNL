@@ -1,0 +1,5 @@
+add_executable(bKRNLTests Main.cpp)
+target_compile_features(bKRNLTests PRIVATE cxx_std_23)
+target_link_libraries(bKRNLTests PRIVATE bKRNL::bKRNL)
+set_target_properties(bKRNLTests PROPERTIES CXX_EXTENSIONS OFF POSITION_INDEPENDENT_CODE ON FOLDER Tests)
+add_test(NAME unit COMMAND bKRNLTests)

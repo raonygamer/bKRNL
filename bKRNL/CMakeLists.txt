@@ -1,0 +1,70 @@
+cmake_minimum_required(VERSION 3.25)
+project(bKRNL VERSION 0.1.0 LANGUAGES C CXX)
+
+option(BKRNL_BUILD_SHARED "Also build bKRNL as a .so or .dll" ${PROJECT_IS_TOP_LEVEL})
+
+include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/Dependencies.cmake")
+
+set(BKRNL_SOURCES
+    src/ExportNames.cpp
+    src/Kernel.cpp
+    src/exports/ExportTable.cpp
+    src/objects/HandleTable.cpp
+    src/objects/ObjectExports.cpp
+    src/threads/KernelThread.cpp
+    src/threads/ThreadManager.cpp
+)
+
+# The static and shared libraries compile separately because their export decoration differs.
+function(bkrnl_configure_library target bjit_target)
+    target_sources(${target}
+        PRIVATE ${BKRNL_SOURCES}
+        PUBLIC FILE_SET HEADERS BASE_DIRS include FILES
+            include/bkrnl/Export.hpp
+            include/bkrnl/Kernel.hpp
+    )
+    target_compile_features(${target} PUBLIC cxx_std_23)
+    target_include_directories(${target} PRIVATE src)
+    target_compile_definitions(${target} PRIVATE BKRNL_VERSION="${PROJECT_VERSION}")
+    # The kernel and its embedder must share one bJIT.
+    target_link_libraries(${target} PUBLIC ${bjit_target})
+    set_target_properties(${target} PROPERTIES
+        CXX_EXTENSIONS OFF
+        CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN ON
+        POSITION_INDEPENDENT_CODE ON
+        FOLDER bKRNL
+    )
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /W4 /permissive-)
+    else()
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+endfunction()
+
+# Binaries are named bKRNL.dll on Windows and libbkrnl.so on other platforms.
+add_library(bKRNL STATIC)
+add_library(bKRNL::bKRNL ALIAS bKRNL)
+bkrnl_configure_library(bKRNL bJIT::bJIT)
+target_compile_definitions(bKRNL PUBLIC BKRNL_STATIC)
+if(WIN32)
+    # bKRNL.lib is the import library of bKRNL.dll.
+    set_target_properties(bKRNL PROPERTIES OUTPUT_NAME bKRNLStatic)
+else()
+    set_target_properties(bKRNL PROPERTIES OUTPUT_NAME bkrnl)
+endif()
+
+if(BKRNL_BUILD_SHARED)
+    add_library(bKRNLShared SHARED)
+    add_library(bKRNL::Shared ALIAS bKRNLShared)
+    bkrnl_configure_library(bKRNLShared bJIT::Shared)
+    target_compile_definitions(bKRNLShared PRIVATE BKRNL_BUILDING)
+    set_target_properties(bKRNLShared PROPERTIES
+        OUTPUT_NAME $<IF:$<BOOL:${WIN32}>,bKRNL,bkrnl>
+        VERSION ${PROJECT_VERSION}
+        SOVERSION ${PROJECT_VERSION_MAJOR}
+    )
+    if(UNIX AND NOT APPLE)
+        target_link_options(bKRNLShared PRIVATE "LINKER:--no-undefined")
+    endif()
+endif()

@@ -1,0 +1,77 @@
+# C++ conventions
+
+Use C++23 for bKRNL.
+
+| Construct | Convention | Example |
+| --- | --- | --- |
+| Namespace | Lowercase letters, no separators within a name | `bkrnl` |
+| Class, struct, enum | PascalCase | `Kernel`, `HandleTable` |
+| Freestanding function with a plain, unqualified name declared directly in the global namespace | PascalCase | `::CreateKernel` |
+| Free function in a named or anonymous namespace, including helpers with internal linkage | camelCase | `bkrnl::exportName`, `roundUp` |
+| Member function, including static member functions | camelCase | `bindExports`, `uniqueID` |
+| Public data member, including static members and function-pointer fields | PascalCase | `StackSize`, `Handles` |
+| Non-public instance data | `m_` followed by PascalCase | `m_State` |
+| Non-public static members and internal variables with static storage | `s_` followed by PascalCase | `s_ExportNames` |
+
+Reserve PascalCase function names for plain freestanding functions in the global namespace. Determine scope at the declaration, even when a call site uses an unqualified name. Constructors, destructors, operators and externally mandated entry point spellings such as `main` retain their language or ABI names.
+
+Keep acronyms fully uppercase wherever they appear in identifiers and filenames. Examples include API, ABI, TLS, KPCR, ETHREAD, XBE and ID. The project is spelled bKRNL. Namespace names and the `<bkrnl/...>` include directory stay lowercase, and macros use the `BKRNL_` prefix. Xbox kernel structures keep their published names, such as `KTHREAD` and `NtTib`. Preserve externally specified spellings in third-party interfaces, serialized keys and generated code.
+
+## JSON
+
+Use lowercase `snake_case` for project-defined JSON property names, including acronyms. For example, use `entry_point` and `image_sha1`. Preserve published field names when reading existing schemas and follow the required spelling in third-party schemas.
+
+## Organization
+
+The root `CMakeLists.txt` is the solution. `bKRNL/` is the library and `tests/` its tests. Shared CMake modules and toolchains live in `cmake/`, third-party submodules in `vendor/`, scripts in `tools/`.
+
+Design around objects with clear responsibilities and ownership. Keep invariants, resource lifetimes and cleanup with the class that owns the state. Group related types in feature subfolders. Split independently changing responsibilities, such as objects, threads, memory, files and each group of exports, into separate files and feature subfolders.
+
+Name C++ files after the principal type or responsibility using PascalCase and the extensions `.hpp` and `.cpp`. For example, the handle table belongs in `bKRNL/src/objects/HandleTable.hpp` and `HandleTable.cpp`. Put declarations in the header and implementation in the source.
+
+Publish library headers under `<bkrnl/*.hpp>`, for example `<bkrnl/Kernel.hpp>`. Decorate exported symbols with `BKRNL_API`.
+
+## Platforms
+
+Implement host-facing parts natively on each platform: Linux primitives in `libbkrnl.so`, Win32 in `bKRNL.dll`. Put each platform's implementation in its own source file, named with a `POSIX` or `Windows` suffix and selected in CMake, as bJIT does. Keep `#ifdef` to small spots. Do not emulate one platform's API on the other.
+
+## Kernel exports
+
+Bind each export in the subsystem that owns its objects. Name its ordinal once, as a constant with the export's public name, and document its signature above the implementation. Leave exports that are not implemented unbound, so that a title calling one stops with the ordinal instead of running on a guess.
+
+## Memory layouts and addresses
+
+The title shares the process's address space through bJIT: a title address converts to a process pointer unchanged. Pointer fields in title layouts are 32 bits wide (`bjit::Address`), because native pointers are 64 bits wide.
+
+Model kernel structures the title reads with named types under `bkrnl::layout`, using fixed-width members and explicit padding. Give every title function, global or fixed address that code refers to a descriptive name, define it once on its owning type with the evidence for it, and use the name instead of a raw address. Record the executable revision or evidence for inferred layouts, and check field offsets and structure sizes at compile time where known.
+
+## Dependencies
+
+bJIT is the only dependency, a git submodule under `vendor/` used when bKRNL builds on its own; an embedder that already has bJIT provides it instead. Do not edit it from this repository. Adding a dependency is an architectural decision that needs approval.
+
+## Formatting
+
+Format project C and C++ sources with clang-format 23.1.5 and the repository's [.clang-format](.clang-format). Formatting is enforced:
+
+- `bash tools/format.sh --write` formats the working tree, `--check` verifies it.
+- The [pre-commit hook](.githooks/pre-commit) rejects unformatted staged files. Enable it once per clone with `git config core.hooksPath .githooks`.
+- `ctest` runs the check as the `format` test, and CI runs it on every push and pull request.
+
+Separate adjacent definition blocks, including struct and class definitions, with one blank line.
+
+## File references in agent sessions
+
+When an agent or session message refers to a file, folder or line, write it as a Markdown link with a path relative to the repository root, so it opens from the editor:
+
+| Reference | Form |
+| --- | --- |
+| File | `[Kernel.hpp](bKRNL/include/bkrnl/Kernel.hpp)` |
+| Line | `[Kernel.cpp:20](bKRNL/src/Kernel.cpp#L20)` |
+| Line range | `[Kernel.cpp:20-27](bKRNL/src/Kernel.cpp#L20-L27)` |
+| Folder | `[tests/](tests/)` |
+
+Do not use backticks or HTML tags in place of a link. Link documents in the repository to each other the same way, relative to the document. Name a file outside the repository by its complete absolute path.
+
+## Commits
+
+Author commits as `contact@raony.dev`.

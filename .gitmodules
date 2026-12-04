@@ -1,0 +1,3 @@
+[submodule "vendor/bJIT"]
+	path = vendor/bJIT
+	url = ../bJIT.git
