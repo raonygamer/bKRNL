@@ -1,13 +1,16 @@
 #pragma once
 
+#include "dispatch/WaitState.hpp"
+#include "memory/MemoryRegion.hpp"
 #include "objects/KernelObject.hpp"
 
 #include <bjit/Error.hpp>
 #include <bjit/Execution.hpp>
-#include <bjit/Recompiler.hpp>
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 
 namespace bkrnl
@@ -20,14 +23,16 @@ namespace bkrnl
         // Bytes the title keeps after the ETHREAD.
         std::uint32_t ExtensionSize;
         std::uint32_t UniqueID;
+        // Kernel threads, such as the DPC thread, do not keep the title running.
+        bool System;
     };
 
-    // A title thread: its processor control region, ETHREAD and stack in title memory, which
-    // it releases when the last reference goes.
-    class KernelThread final : public KernelObject
+    // A title thread: its processor control region, ETHREAD and stack in system memory, and
+    // its state in the kernel. The memory goes back when the last reference does.
+    class KernelThread final : public KernelObject, public std::enable_shared_from_this<KernelThread>
     {
     public:
-        static bjit::Result<std::shared_ptr<KernelThread>> create(bjit::Recompiler& recompiler, const ThreadParameters& parameters);
+        static bjit::Result<std::shared_ptr<KernelThread>> create(MemoryRegion& system, const ThreadParameters& parameters);
         ~KernelThread() override;
 
         // Lays out a stdcall to routine on the thread's empty stack, returning to
@@ -38,7 +43,12 @@ namespace bkrnl
 
         bjit::Address ethread() const noexcept
         {
-            return m_ETHREAD;
+            return body();
+        }
+
+        bjit::Address kpcr() const noexcept
+        {
+            return m_KPCR;
         }
 
         std::uint32_t uniqueID() const noexcept
@@ -46,18 +56,42 @@ namespace bkrnl
             return m_UniqueID;
         }
 
+        bool isSystem() const noexcept
+        {
+            return m_System;
+        }
+
+        std::uint8_t irql() const noexcept;
+        void setIRQL(std::uint8_t irql) noexcept;
+
+        // Guarded by the dispatcher lock.
+        WaitState Wait;
+
+        // The rest is guarded by the thread manager's lock.
+        // The bJIT thread, once started.
+        std::optional<bjit::ThreadID> HostID;
+        std::int32_t SuspendCount = 0;
+        // Where the thread starts, while it waits to be resumed for the first time.
+        std::optional<bjit::ThreadStart> PendingStart;
+        // The increment KeSetBasePriorityThread sets. Recorded only: the host schedules.
+        std::int32_t BasePriority = 0;
+
+        // Whether the thread holds the dispatch level lock. Only the thread itself uses it.
+        bool HoldsDispatchLevel = false;
+
     private:
-        explicit KernelThread(bjit::Recompiler& recompiler) noexcept :
-            KernelObject(ObjectType::Thread),
-            m_Recompiler(recompiler)
+        explicit KernelThread(MemoryRegion& system) noexcept :
+            KernelObject(ObjectType::Thread, 0),
+            m_SystemRegion(system)
         {
         }
 
-        bjit::Recompiler& m_Recompiler;
+        MemoryRegion& m_SystemRegion;
         bjit::Address m_Region = 0;
+        std::uint32_t m_RegionPages = 0;
         bjit::Address m_KPCR = 0;
-        bjit::Address m_ETHREAD = 0;
         bjit::Address m_TLSData = 0;
         std::uint32_t m_UniqueID = 0;
+        bool m_System = false;
     };
 }

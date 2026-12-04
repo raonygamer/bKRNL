@@ -6,6 +6,8 @@
 #include <bjit/Recompiler.hpp>
 
 #include <cstdint>
+#include <filesystem>
+#include <functional>
 #include <memory>
 #include <string_view>
 
@@ -18,6 +20,20 @@ namespace bkrnl
     // The public name of a kernel export, or empty when no export has the ordinal.
     BKRNL_API std::string_view exportName(std::uint32_t ordinal) noexcept;
 
+    struct KernelOptions
+    {
+        // The folder the title's disc is in, which it sees as \Device\CdRom0.
+        std::filesystem::path DiscRoot;
+        // The folder that holds the hard disk's partitions, one subfolder each, named
+        // Partition1 to Partition7. Created as the title writes to them.
+        std::filesystem::path StorageRoot;
+        // Receives the title's debug output and the kernel's diagnostics, a line at a time,
+        // on the thread that writes it. Without one, they go to standard error.
+        std::function<void(std::string_view)> Log;
+        // The console's widescreen setting, which titles read to choose their aspect ratio.
+        bool Widescreen = true;
+    };
+
     // The Xbox kernel for the title loaded in a bJIT Recompiler. It binds its exports to the
     // title's kernel imports, lays out and starts the title's threads, and owns the kernel
     // objects the title creates.
@@ -29,7 +45,7 @@ namespace bkrnl
     public:
         // Binds the kernel's exports and takes the recompiler's execution callbacks. The
         // recompiler must have an image loaded and outlive the kernel.
-        BKRNL_API static Result<Kernel> attach(bjit::Recompiler& recompiler);
+        BKRNL_API static Result<Kernel> attach(bjit::Recompiler& recompiler, KernelOptions options = {});
 
         // Stops the title's threads, then unbinds the kernel from the recompiler.
         BKRNL_API ~Kernel();

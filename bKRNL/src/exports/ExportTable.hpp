@@ -8,12 +8,24 @@
 
 namespace bkrnl
 {
+    // Runs on every call into an export, before the export, as the Xbox kernel delivers
+    // pending work on kernel entry.
+    class KernelEntry
+    {
+    public:
+        virtual void enter(bjit::CallFrame& frame) = 0;
+
+    protected:
+        ~KernelEntry() = default;
+    };
+
     // The kernel exports bound in a recompiler, which it unbinds when destroyed.
     class ExportTable
     {
     public:
-        explicit ExportTable(bjit::Recompiler& recompiler) noexcept :
-            m_Recompiler(recompiler)
+        ExportTable(bjit::Recompiler& recompiler, KernelEntry& entry) noexcept :
+            m_Recompiler(recompiler),
+            m_Entry(entry)
         {
         }
 
@@ -24,11 +36,16 @@ namespace bkrnl
         // Most exports are stdcall; argumentCount counts 32-bit arguments.
         void bind(std::uint32_t ordinal, bjit::CallingConvention convention, std::uint32_t argumentCount, bjit::HostFunction function);
 
-        // Binds a host function at an address of the kernel's own, outside the title.
+        // Resolves a data export to address, when the title imports it.
+        void bindData(std::uint32_t ordinal, bjit::Address address);
+
+        // Binds a host function at an address of the kernel's own, outside the title. Calls to
+        // it are not kernel entries.
         void bindInternal(bjit::Address address, bjit::CallingConvention convention, std::uint32_t argumentCount, bjit::HostFunction function);
 
     private:
         bjit::Recompiler& m_Recompiler;
+        KernelEntry& m_Entry;
         std::vector<std::uint32_t> m_Ordinals;
         std::vector<bjit::Address> m_Addresses;
     };

@@ -1,0 +1,54 @@
+#pragma once
+
+#include "memory/PageAllocator.hpp"
+#include "memory/PhysicalMemory.hpp"
+
+#include <bjit/Error.hpp>
+#include <bjit/Recompiler.hpp>
+
+#include <cstdint>
+#include <mutex>
+#include <optional>
+
+namespace bkrnl
+{
+    // A fixed range of title addresses the kernel reserves whole, and hands out committed,
+    // zeroed runs of pages from, charged to physical memory. Thread-safe.
+    class MemoryRegion
+    {
+    public:
+        MemoryRegion(bjit::Recompiler& recompiler, PhysicalMemory& physical, bjit::Address base, std::uint32_t size) noexcept;
+        MemoryRegion(const MemoryRegion&) = delete;
+        MemoryRegion& operator=(const MemoryRegion&) = delete;
+        ~MemoryRegion();
+
+        // Reserves the range. Fails with AddressInUse when anything is mapped there.
+        bjit::Result<void> reserve();
+
+        // Commits pages within bounds, aligned, or returns nothing when the range or physical
+        // memory is exhausted.
+        std::optional<bjit::Address> allocate(std::uint32_t pages, std::uint32_t alignment, PageRange bounds);
+
+        std::optional<bjit::Address> allocate(std::uint32_t pages)
+        {
+            return allocate(pages, 0, { 0, 0xFFFFFFFF });
+        }
+
+        // Decommits and returns pages that allocate handed out.
+        void free(bjit::Address address, std::uint32_t pages);
+
+        bool contains(bjit::Address address) const noexcept
+        {
+            return address >= m_Base && address - m_Base < m_Size;
+        }
+
+    private:
+        bjit::Recompiler& m_Recompiler;
+        PhysicalMemory& m_Physical;
+        bjit::Address m_Base;
+        std::uint32_t m_Size;
+        bool m_Reserved = false;
+        std::mutex m_Mutex;
+        PageAllocator m_Pages;
+    };
+}

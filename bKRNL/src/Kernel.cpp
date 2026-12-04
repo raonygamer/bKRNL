@@ -1,12 +1,23 @@
 #include <bkrnl/Kernel.hpp>
 
+#include "Log.hpp"
+#include "crypto/CryptoExports.hpp"
+#include "dispatch/DPCQueue.hpp"
+#include "dispatch/Dispatcher.hpp"
+#include "dispatch/DispatcherExports.hpp"
+#include "dispatch/TimerQueue.hpp"
 #include "exports/ExportTable.hpp"
-#include "objects/HandleTable.hpp"
-#include "objects/ObjectExports.hpp"
+#include "hal/HalExports.hpp"
+#include "image/SectionExports.hpp"
+#include "memory/MemoryManager.hpp"
+#include "objects/ObjectManager.hpp"
+#include "rtl/RtlExports.hpp"
 #include "threads/ThreadManager.hpp"
 
 #include <algorithm>
 #include <array>
+#include <cstdio>
+#include <print>
 
 namespace bkrnl
 {
@@ -19,19 +30,46 @@ namespace bkrnl
     }
 
     // Members are destroyed in reverse order: the exports are unbound before the objects
-    // their functions use go away.
+    // their functions use go away, and the timer thread stops before the dispatcher.
     struct Kernel::State
     {
-        explicit State(bjit::Recompiler& recompiler) :
+        State(bjit::Recompiler& recompiler, KernelOptions options) :
             Recompiler(recompiler),
-            Threads(recompiler, Handles),
-            Exports(recompiler)
+            Options(std::move(options)),
+            Diagnostics(Options.Log ? Options.Log : Log::Sink([](std::string_view line)
+        {
+            std::println(stderr, "{}", line);
+        })),
+            Memory(recompiler),
+            Objects([this]() -> std::shared_ptr<KernelObject>
+        {
+            KernelThread* const thread = Threads.current();
+            return thread ? thread->shared_from_this() : nullptr;
+        }),
+            Dispatch(recompiler),
+            Timers(Dispatch, DPCs),
+            Threads(recompiler, Memory.system(), Objects, Dispatch, DPCs),
+            Waits(Dispatch, Timers, DPCs, Objects, Threads, Memory.pool()),
+            Runtime(Dispatch, Threads, Memory.pool(), Diagnostics),
+            HAL(recompiler, Threads, Diagnostics, SystemSettings{ .Widescreen = Options.Widescreen }),
+            Sections(recompiler),
+            Exports(recompiler, Threads)
         {
         }
 
         bjit::Recompiler& Recompiler;
-        HandleTable Handles;
+        KernelOptions Options;
+        Log Diagnostics;
+        MemoryManager Memory;
+        ObjectManager Objects;
+        Dispatcher Dispatch;
+        DPCQueue DPCs;
+        TimerQueue Timers;
         ThreadManager Threads;
+        DispatcherExports Waits;
+        RtlExports Runtime;
+        HalExports HAL;
+        SectionExports Sections;
         ExportTable Exports;
     };
 
@@ -40,16 +78,28 @@ namespace bkrnl
         return BKRNL_VERSION;
     }
 
-    Result<Kernel> Kernel::attach(bjit::Recompiler& recompiler)
+    Result<Kernel> Kernel::attach(bjit::Recompiler& recompiler, KernelOptions options)
     {
         if (!recompiler.image())
         {
             return bjit::fail(bjit::ErrorCode::NotLoaded, "the kernel needs a loaded image");
         }
-        auto state = std::make_unique<State>(recompiler);
+        auto state = std::make_unique<State>(recompiler, std::move(options));
         State& kernel = *state;
+        if (auto initialized = kernel.Memory.initialize(); !initialized)
+        {
+            return std::unexpected(std::move(initialized.error()));
+        }
+        kernel.Objects.initialize(kernel.Memory.data());
+        kernel.HAL.initialize(kernel.Memory.data());
+        kernel.Sections.initialize();
         auto callbacks = recompiler.setExecutionCallbacks({
-            .StopRequested = {},
+            .StopRequested = [&kernel]
+        {
+            kernel.DPCs.stop();
+            kernel.Dispatch.wakeAll();
+            kernel.Threads.onStopRequested();
+        },
             .ThreadStopped = [&kernel](const bjit::StopInfo& stop)
         {
             kernel.Threads.onThreadStopped(stop);
@@ -59,8 +109,14 @@ namespace bkrnl
         {
             return std::unexpected(std::move(callbacks.error()));
         }
-        bindObjectExports(kernel.Exports, kernel.Handles);
+        kernel.Memory.bindExports(kernel.Exports);
+        kernel.Objects.bindExports(kernel.Exports);
         kernel.Threads.bindExports(kernel.Exports);
+        kernel.Waits.bind(kernel.Exports);
+        kernel.Runtime.bind(kernel.Exports);
+        kernel.HAL.bind(kernel.Exports);
+        kernel.Sections.bind(kernel.Exports);
+        bindCryptoExports(kernel.Exports);
         return Kernel(std::move(state));
     }
 
@@ -112,9 +168,14 @@ namespace bkrnl
             .StackSize = std::max(image.stackCommit(), s_MinimumStackSize),
             .TLSSize = tlsSize,
             .ExtensionSize = 0,
-            .UniqueID = 0x0C,
+            .UniqueID = m_State->Threads.nextUniqueID(),
+            .System = false,
         };
-        auto thread = m_State->Threads.start(parameters, image.entryPoint(), {});
+        if (auto dpcs = m_State->Threads.startDPCThread(); !dpcs)
+        {
+            return dpcs;
+        }
+        auto thread = m_State->Threads.create(parameters, image.entryPoint(), {}, false);
         if (!thread)
         {
             return std::unexpected(std::move(thread.error()));

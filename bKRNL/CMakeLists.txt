@@ -8,9 +8,28 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/Dependencies.cmake")
 set(BKRNL_SOURCES
     src/ExportNames.cpp
     src/Kernel.cpp
+    src/crypto/CryptoExports.cpp
+    src/crypto/SHA1.cpp
+    src/dispatch/DPCQueue.cpp
+    src/dispatch/Dispatcher.cpp
+    src/dispatch/DispatcherExports.cpp
+    src/dispatch/TimerQueue.cpp
     src/exports/ExportTable.cpp
+    src/hal/HalExports.cpp
+    src/image/SectionExports.cpp
+    src/memory/ContiguousMemory.cpp
+    src/memory/KernelData.cpp
+    src/memory/MemoryManager.cpp
+    src/memory/MemoryRegion.cpp
+    src/memory/PageAllocator.cpp
+    src/memory/Pool.cpp
+    src/memory/VirtualMemory.cpp
     src/objects/HandleTable.cpp
-    src/objects/ObjectExports.cpp
+    src/objects/ObjectManager.cpp
+    src/rtl/DOSErrors.cpp
+    src/rtl/Format.cpp
+    src/rtl/RtlExports.cpp
+    src/rtl/TimeFields.cpp
     src/threads/KernelThread.cpp
     src/threads/ThreadManager.cpp
 )

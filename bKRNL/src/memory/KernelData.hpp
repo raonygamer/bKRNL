@@ -1,0 +1,38 @@
+#pragma once
+
+#include <bjit/Error.hpp>
+#include <bjit/Recompiler.hpp>
+
+#include <cstdint>
+#include <mutex>
+
+namespace bkrnl
+{
+    // The kernel's variables that titles read: data exports and the structures they point
+    // to, in the first megabyte of physical memory as on the Xbox. Committed at once and
+    // never freed. Thread-safe.
+    class KernelData
+    {
+    public:
+        explicit KernelData(bjit::Recompiler& recompiler) noexcept :
+            m_Recompiler(recompiler)
+        {
+        }
+
+        KernelData(const KernelData&) = delete;
+        KernelData& operator=(const KernelData&) = delete;
+        ~KernelData();
+
+        bjit::Result<void> reserve();
+
+        // Zeroed bytes; throws std::bad_alloc when the area is exhausted, which only a bug
+        // in the kernel can cause.
+        bjit::Address allocate(std::uint32_t size, std::uint32_t alignment = 8);
+
+    private:
+        bjit::Recompiler& m_Recompiler;
+        bool m_Reserved = false;
+        std::mutex m_Mutex;
+        bjit::Address m_Next = 0;
+    };
+}

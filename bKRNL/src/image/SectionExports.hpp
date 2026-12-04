@@ -1,0 +1,35 @@
+#pragma once
+
+#include "exports/ExportTable.hpp"
+
+#include <bjit/Recompiler.hpp>
+
+#include <mutex>
+
+namespace bkrnl
+{
+    // XeLoadSection and XeUnloadSection: reference counted loading of the image's sections,
+    // with the counts in the title's section headers, as XAPI reads them.
+    class SectionExports
+    {
+    public:
+        explicit SectionExports(bjit::Recompiler& recompiler) noexcept :
+            m_Recompiler(recompiler)
+        {
+        }
+
+        // Counts one reference for each section the image loaded at start, as the Xbox's
+        // loader does, so that the title can unload it.
+        void initialize();
+        void bind(ExportTable& exports);
+
+    private:
+        // The section's index, or nothing when header is not one of the image's headers.
+        std::optional<std::size_t> indexOf(bjit::Address header) const;
+        std::uint32_t load(bjit::Address header);
+        std::uint32_t unload(bjit::Address header);
+
+        bjit::Recompiler& m_Recompiler;
+        std::mutex m_Mutex;
+    };
+}
