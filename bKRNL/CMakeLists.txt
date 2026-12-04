@@ -73,7 +73,8 @@ function(bkrnl_configure_library target bjit_target)
     endif()
 endfunction()
 
-# Binaries are named bKRNL.dll on Windows and libbkrnl.so on other platforms.
+# Binaries are named bKRNL.dll on Windows and libbkrnl.so on Linux, without a version, as they
+# ship beside their embedder.
 add_library(bKRNL STATIC)
 add_library(bKRNL::bKRNL ALIAS bKRNL)
 bkrnl_configure_library(bKRNL bJIT::bJIT)
@@ -92,8 +93,6 @@ if(BKRNL_BUILD_SHARED)
     target_compile_definitions(bKRNLShared PRIVATE BKRNL_BUILDING)
     set_target_properties(bKRNLShared PROPERTIES
         OUTPUT_NAME $<IF:$<BOOL:${WIN32}>,bKRNL,bkrnl>
-        VERSION ${PROJECT_VERSION}
-        SOVERSION ${PROJECT_VERSION_MAJOR}
     )
     if(UNIX AND NOT APPLE)
         target_link_options(bKRNLShared PRIVATE "LINKER:--no-undefined")
