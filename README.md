@@ -2,8 +2,8 @@
 
 The original Xbox kernel's exports, for titles that [bJIT](https://github.com/raonygamer/bJIT) runs. Generic to Xbox titles; developed around BLACK (2006) and its host, [Blackout](https://github.com/raonygamer/blackout).
 
-> [!WARNING]
-> bKRNL is in early development and experimental. It implements the exports one title needs so far, its API changes without notice, and it is not ready for use outside its own development. Builds are tested on Linux; on Windows the kernel builds, but its host file backend is not implemented yet and fails every file operation with `STATUS_NOT_IMPLEMENTED`.
+> [!NOTE]
+> bKRNL is incomplete, and is not expected to become a complete Xbox kernel. It already does what it was built for: running BLACK under Blackout. It implements the exports that title needs, and further work is expected to focus mainly on performance rather than on coverage. Its API may change without notice. Builds are tested on Linux; on Windows the kernel builds, but its host file backend is not implemented yet and fails every file operation with `STATUS_NOT_IMPLEMENTED`.
 
 ## Target
 
