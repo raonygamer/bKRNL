@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Log.hpp"
 #include "exports/ExportTable.hpp"
 #include "memory/ContiguousMemory.hpp"
 #include "memory/KernelData.hpp"
@@ -17,7 +18,7 @@ namespace bkrnl
     class MemoryManager
     {
     public:
-        explicit MemoryManager(bjit::Recompiler& recompiler);
+        MemoryManager(bjit::Recompiler& recompiler, const Log& log);
 
         // Reserves the kernel's regions and records the loaded image.
         bjit::Result<void> initialize();
@@ -61,7 +62,11 @@ namespace bkrnl
         }
 
     private:
+        // Tells of a contiguous allocation of size bytes, at address or failed where it is 0.
+        void logContiguous(std::uint32_t size, bjit::Address address) const;
+
         bjit::Recompiler& m_Recompiler;
+        const Log& m_Log;
         PhysicalMemory m_Physical;
         KernelData m_Data;
         MemoryRegion m_System;

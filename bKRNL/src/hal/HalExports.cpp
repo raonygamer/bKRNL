@@ -235,7 +235,7 @@ namespace bkrnl
 
     void HalExports::shutDown(bjit::CallFrame& frame, std::string_view reason)
     {
-        m_Log.write(reason);
+        m_Log.write(LogCategory::Diagnostics, reason);
         m_Recompiler.requestStop();
         frame.exitThread();
     }

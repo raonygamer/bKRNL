@@ -20,7 +20,7 @@ namespace bkrnl::tests
         // Runs a title on the kernel until it stops, then returns how it stopped.
         std::optional<bjit::StopInfo> runTitle(bjit::Recompiler& recompiler, KernelOptions options = {})
         {
-            options.Log = [](std::string_view)
+            options.Log = [](LogCategory, std::string_view)
             {
             };
             auto kernel = Kernel::attach(recompiler, std::move(options));
@@ -58,7 +58,7 @@ namespace bkrnl::tests
             constexpr std::uint8_t code[] = { 0xC3 }; // ret
             bjit::Recompiler recompiler;
             BKRNL_CHECK(recompiler.loadXBE(bjit::XBEImage::parse(TitleImage::build(code, {})).value()));
-            auto kernel = Kernel::attach(recompiler, { .Log = [](std::string_view)
+            auto kernel = Kernel::attach(recompiler, { .Log = [](LogCategory, std::string_view)
             {
             } });
             BKRNL_CHECK(kernel);

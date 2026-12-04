@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Log.hpp"
 #include "dispatch/DPCQueue.hpp"
 #include "dispatch/Dispatcher.hpp"
 #include "exports/ExportTable.hpp"
@@ -25,12 +26,13 @@ namespace bkrnl
     class ThreadManager final : public KernelEntry
     {
     public:
-        ThreadManager(bjit::Recompiler& recompiler, MemoryRegion& system, ObjectManager& objects, Dispatcher& dispatcher, DPCQueue& dpcs) noexcept :
+        ThreadManager(bjit::Recompiler& recompiler, MemoryRegion& system, ObjectManager& objects, Dispatcher& dispatcher, DPCQueue& dpcs, const Log& log) noexcept :
             m_Recompiler(recompiler),
             m_System(system),
             m_Objects(objects),
             m_Dispatcher(dispatcher),
-            m_DPCs(dpcs)
+            m_DPCs(dpcs),
+            m_Log(log)
         {
         }
 
@@ -78,6 +80,7 @@ namespace bkrnl
         ObjectManager& m_Objects;
         Dispatcher& m_Dispatcher;
         DPCQueue& m_DPCs;
+        const Log& m_Log;
         DispatchLevelLock m_DispatchLevel;
 
         mutable std::mutex m_Mutex;

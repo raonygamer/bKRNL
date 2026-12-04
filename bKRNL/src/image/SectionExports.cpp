@@ -91,8 +91,10 @@ namespace bkrnl
         {
             if (!m_Recompiler.loadSection(*index))
             {
+                m_Log.print(LogCategory::Sections, "could not load section {}", m_Recompiler.image()->sections()[*index].Name);
                 return status::NoMemory;
             }
+            m_Log.print(LogCategory::Sections, "loaded section {}", m_Recompiler.image()->sections()[*index].Name);
             const auto fields = bjit::load<SectionHeader>(header);
             adjustPageCount(fields.HeadReferenceCount, 1);
             adjustPageCount(fields.TailReferenceCount, 1);
@@ -121,6 +123,7 @@ namespace bkrnl
             adjustPageCount(fields.HeadReferenceCount, -1);
             adjustPageCount(fields.TailReferenceCount, -1);
             static_cast<void>(m_Recompiler.unloadSection(*index));
+            m_Log.print(LogCategory::Sections, "unloaded section {}", m_Recompiler.image()->sections()[*index].Name);
         }
         return status::Success;
     }

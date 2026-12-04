@@ -302,13 +302,14 @@ namespace bkrnl
         const std::uint32_t access = frame.argument(1);
         const bjit::Address attributes = frame.argument(2);
         const bjit::Address statusBlock = frame.argument(3);
+        const auto name = objectName(attributes);
         const auto fail = [&](std::uint32_t result)
         {
+            m_Log.print(LogCategory::Files, "could not open {} · status 0x{:08X}", name ? std::string_view(*name) : std::string_view("a nameless object"), result);
             storeStatusBlock(statusBlock, result, 0);
             frame.returns(result);
         };
 
-        const auto name = objectName(attributes);
         if (!name)
         {
             fail(status::ObjectNameInvalid);
@@ -451,6 +452,7 @@ namespace bkrnl
         auto object = std::make_shared<FileObject>(m_Pool, body, device, path.Relative, hostPath, std::move(file), volume, (write || device.isRaw()) && !device.readOnly(), (options & option::SynchronousIO) != 0);
         object->DeletePending = (options & option::DeleteOnClose) != 0;
         bjit::store(handleOut, m_Objects.insert(std::move(object)));
+        m_Log.print(LogCategory::Files, "{} {}{} · {}", information == created::Created ? "created" : "opened", *name, write ? " for writing" : "", hostPath.string());
         storeStatusBlock(statusBlock, status::Success, information);
         frame.returns(status::Success);
     }

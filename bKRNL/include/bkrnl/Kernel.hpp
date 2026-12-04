@@ -1,6 +1,7 @@
 #pragma once
 
 #include <bkrnl/Export.hpp>
+#include <bkrnl/Log.hpp>
 
 #include <bjit/Error.hpp>
 #include <bjit/Recompiler.hpp>
@@ -37,9 +38,10 @@ namespace bkrnl
         // The folder that holds the hard disk's partitions, one subfolder each, named
         // Partition1 to Partition7. Created as the title writes to them.
         std::filesystem::path StorageRoot;
-        // Receives the title's debug output and the kernel's diagnostics, a line at a time,
-        // on the thread that writes it. Without one, they go to standard error.
-        std::function<void(std::string_view)> Log;
+        // Receives the lines of LogCategories, a line at a time, on the thread that writes
+        // it. Without one, they go to standard error.
+        LogSink Log;
+        bkrnl::LogCategories LogCategories = LogCategory::Debug | LogCategory::Diagnostics;
         // The console's widescreen setting, which titles read to choose their aspect ratio.
         bool Widescreen = true;
         // The console's audio setting.

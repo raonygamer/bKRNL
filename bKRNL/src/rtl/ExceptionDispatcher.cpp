@@ -122,7 +122,7 @@ namespace bkrnl
     void ExceptionDispatcher::fail(bjit::CallFrame& frame, bjit::Address record, std::string_view reason)
     {
         const auto fields = bjit::load<layout::EXCEPTION_RECORD>(record);
-        m_Log.write(std::format("{}: exception {:#010x} at {:#010x}", reason, fields.ExceptionCode, fields.ExceptionAddress));
+        m_Log.write(LogCategory::Diagnostics, std::format("{}: exception {:#010x} at {:#010x}", reason, fields.ExceptionCode, fields.ExceptionAddress));
         m_Recompiler.requestStop();
         frame.exitThread();
     }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Log.hpp"
 #include "dispatch/Dispatcher.hpp"
 #include "exports/ExportTable.hpp"
 #include "io/FileObject.hpp"
@@ -20,12 +21,13 @@ namespace bkrnl
     class IOExports
     {
     public:
-        IOExports(ObjectNamespace& names, ObjectManager& objects, Dispatcher& dispatcher, ThreadManager& threads, Pool& pool) :
+        IOExports(ObjectNamespace& names, ObjectManager& objects, Dispatcher& dispatcher, ThreadManager& threads, Pool& pool, const Log& log) :
             m_Names(names),
             m_Objects(objects),
             m_Dispatcher(dispatcher),
             m_Threads(threads),
             m_Pool(pool),
+            m_Log(log),
             m_Queue(2)
         {
         }
@@ -73,6 +75,7 @@ namespace bkrnl
         Dispatcher& m_Dispatcher;
         ThreadManager& m_Threads;
         Pool& m_Pool;
+        const Log& m_Log;
         IOQueue m_Queue;
     };
 }

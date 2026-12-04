@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Log.hpp"
 #include "exports/ExportTable.hpp"
 
 #include <bjit/Recompiler.hpp>
@@ -13,8 +14,9 @@ namespace bkrnl
     class SectionExports
     {
     public:
-        explicit SectionExports(bjit::Recompiler& recompiler) noexcept :
-            m_Recompiler(recompiler)
+        SectionExports(bjit::Recompiler& recompiler, const Log& log) noexcept :
+            m_Recompiler(recompiler),
+            m_Log(log)
         {
         }
 
@@ -30,6 +32,7 @@ namespace bkrnl
         std::uint32_t unload(bjit::Address header);
 
         bjit::Recompiler& m_Recompiler;
+        const Log& m_Log;
         std::mutex m_Mutex;
     };
 }

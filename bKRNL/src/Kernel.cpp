@@ -39,11 +39,12 @@ namespace bkrnl
         State(bjit::Recompiler& recompiler, KernelOptions options) :
             Recompiler(recompiler),
             Options(std::move(options)),
-            Diagnostics(Options.Log ? Options.Log : Log::Sink([](std::string_view line)
+            Diagnostics(Options.Log ? Options.Log : LogSink([](LogCategory, std::string_view line)
         {
             std::println(stderr, "{}", line);
-        })),
-            Memory(recompiler),
+        }),
+                        Options.LogCategories),
+            Memory(recompiler, Diagnostics),
             Objects([this]() -> std::shared_ptr<KernelObject>
         {
             KernelThread* const thread = Threads.current();
@@ -51,13 +52,13 @@ namespace bkrnl
         }),
             Dispatch(recompiler),
             Timers(Dispatch, DPCs),
-            Threads(recompiler, Memory.system(), Objects, Dispatch, DPCs),
+            Threads(recompiler, Memory.system(), Objects, Dispatch, DPCs, Diagnostics),
             Waits(Dispatch, Timers, DPCs, Objects, Threads, Memory.pool()),
             Runtime(Dispatch, Threads, Memory.pool(), Diagnostics),
             Exceptions(recompiler, Threads, Diagnostics),
             HAL(recompiler, Threads, Diagnostics, SystemSettings{ .Widescreen = Options.Widescreen, .Speakers = Options.Speakers }),
-            Sections(recompiler),
-            IO(Names, Objects, Dispatch, Threads, Memory.pool()),
+            Sections(recompiler, Diagnostics),
+            IO(Names, Objects, Dispatch, Threads, Memory.pool(), Diagnostics),
             Exports(recompiler, Threads)
         {
         }
@@ -100,7 +101,7 @@ namespace bkrnl
         }
         if (!kernel.Memory.writeCombinedMapped())
         {
-            kernel.Diagnostics.write("kernel: the host cannot map physical memory twice; its write-combined view is missing");
+            kernel.Diagnostics.write(LogCategory::Diagnostics, "kernel: the host cannot map physical memory twice; its write-combined view is missing");
         }
         kernel.Objects.initialize(kernel.Memory.data());
         kernel.HAL.initialize(kernel.Memory.data());

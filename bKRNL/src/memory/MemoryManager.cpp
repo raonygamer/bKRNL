@@ -51,8 +51,21 @@ namespace bkrnl
         static_assert(sizeof(MemoryStatistics) == 0x24);
     }
 
-    MemoryManager::MemoryManager(bjit::Recompiler& recompiler) :
+    void MemoryManager::logContiguous(std::uint32_t size, bjit::Address address) const
+    {
+        if (address != 0)
+        {
+            m_Log.print(LogCategory::Memory, "allocated {} KB of contiguous memory at 0x{:08X}", size / 1024, address);
+        }
+        else
+        {
+            m_Log.print(LogCategory::Memory, "could not allocate {} KB of contiguous memory", size / 1024);
+        }
+    }
+
+    MemoryManager::MemoryManager(bjit::Recompiler& recompiler, const Log& log) :
         m_Recompiler(recompiler),
+        m_Log(log),
         m_Physical(space::PhysicalSize / space::PageSize),
         m_Data(recompiler),
         m_System(recompiler, m_Physical, space::SystemBase, space::SystemSize),
@@ -111,19 +124,24 @@ namespace bkrnl
         // PVOID MmAllocateContiguousMemory(SIZE_T NumberOfBytes)
         exports.bind(ordinal::MmAllocateContiguousMemory, CallingConvention::Stdcall, 1, [this](CallFrame& frame)
         {
-            frame.returns(m_Contiguous.allocate(frame.argument(0), 0, 0xFFFFFFFF, 0, memory::ReadWrite));
+            const bjit::Address address = m_Contiguous.allocate(frame.argument(0), 0, 0xFFFFFFFF, 0, memory::ReadWrite);
+            logContiguous(frame.argument(0), address);
+            frame.returns(address);
         });
         // PVOID MmAllocateContiguousMemoryEx(SIZE_T NumberOfBytes, ULONG_PTR LowestAcceptableAddress,
         //     ULONG_PTR HighestAcceptableAddress, ULONG_PTR Alignment, ULONG ProtectionType)
         exports.bind(ordinal::MmAllocateContiguousMemoryEx, CallingConvention::Stdcall, 5, [this](CallFrame& frame)
         {
             const std::uint32_t protect = frame.argument(4);
-            frame.returns(memory::isValidProtect(protect) ? m_Contiguous.allocate(frame.argument(0), frame.argument(1), frame.argument(2), frame.argument(3), protect) : 0);
+            const bjit::Address address = memory::isValidProtect(protect) ? m_Contiguous.allocate(frame.argument(0), frame.argument(1), frame.argument(2), frame.argument(3), protect) : 0;
+            logContiguous(frame.argument(0), address);
+            frame.returns(address);
         });
         // VOID MmFreeContiguousMemory(PVOID BaseAddress)
         exports.bind(ordinal::MmFreeContiguousMemory, CallingConvention::Stdcall, 1, [this](CallFrame& frame)
         {
             m_Contiguous.free(frame.argument(0));
+            m_Log.print(LogCategory::Memory, "freed contiguous memory at 0x{:08X}", frame.argument(0));
         });
         // PVOID MmClaimGpuInstanceMemory(SIZE_T NumberOfBytes, SIZE_T* NumberOfPaddingBytes)
         exports.bind(ordinal::MmClaimGpuInstanceMemory, CallingConvention::Stdcall, 2, [](CallFrame& frame)
@@ -237,6 +255,11 @@ namespace bkrnl
             {
                 bjit::store(baseOut, base);
                 bjit::store(sizeOut, size);
+                m_Log.print(LogCategory::Memory, "{} {} KB of virtual memory at 0x{:08X} · type 0x{:X}, protect 0x{:X}", (frame.argument(3) & memory::Commit) != 0 ? "committed" : "reserved", size / 1024, base, frame.argument(3), frame.argument(4));
+            }
+            else
+            {
+                m_Log.print(LogCategory::Memory, "could not allocate {} KB of virtual memory at 0x{:08X} · status 0x{:08X}", size / 1024, base, result);
             }
             frame.returns(result);
         });
@@ -252,6 +275,7 @@ namespace bkrnl
             {
                 bjit::store(baseOut, base);
                 bjit::store(sizeOut, size);
+                m_Log.print(LogCategory::Memory, "{} {} KB of virtual memory at 0x{:08X}", (frame.argument(2) & memory::Release) != 0 ? "released" : "decommitted", size / 1024, base);
             }
             frame.returns(result);
         });

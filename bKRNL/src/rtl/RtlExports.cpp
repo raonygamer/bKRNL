@@ -347,7 +347,7 @@ namespace bkrnl
             {
                 text.pop_back();
             }
-            m_Log.write(text);
+            m_Log.write(LogCategory::Debug, text);
             frame.returns(status::Success);
         });
     }
