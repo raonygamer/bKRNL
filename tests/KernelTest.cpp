@@ -195,10 +195,13 @@ namespace bkrnl::tests
             BKRNL_CHECK(marker(3) == 0);
             BKRNL_CHECK(std::memcmp(bjit::toPointer<const void>(s_Markers + 0x10), "XBOX", 4) == 0);
             BKRNL_CHECK(marker(6) == 4);
-            std::ifstream written(storage / "Partition1" / "Slot.BIN", std::ios::binary);
-            char contents[5] = {};
-            written.read(contents, 4);
-            BKRNL_CHECK(std::string_view(contents) == "XBOX");
+            {
+                // Closed before the storage goes: Windows deletes no file that is open.
+                std::ifstream written(storage / "Partition1" / "Slot.BIN", std::ios::binary);
+                char contents[5] = {};
+                written.read(contents, 4);
+                BKRNL_CHECK(std::string_view(contents) == "XBOX");
+            }
             std::filesystem::remove_all(storage);
         });
     }
