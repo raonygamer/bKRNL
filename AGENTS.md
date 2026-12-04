@@ -117,7 +117,7 @@ Track the processes each test starts, including launchers, workers, and child pr
 
 ## bKRNL-specific requirements
 
-bKRNL implements the original Xbox kernel's exports for titles that bJIT runs. It is generic to Xbox titles: keep title-specific knowledge out of it. It is owned and linked by an embedder, such as Blackout, which also owns the bJIT Recompiler and passes it to the kernel.
+bKRNL implements the original Xbox kernel's exports for titles that bJIT runs. It is generic to Xbox titles: keep title-specific knowledge out of it. It is owned and linked by an embedder, such as bRunner, which also owns the bJIT Recompiler and passes it to the kernel.
 
 ### Boundaries
 

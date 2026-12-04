@@ -1,9 +1,9 @@
 # bKRNL
 
-The original Xbox kernel's exports, for titles that [bJIT](https://github.com/raonygamer/bJIT) runs. Generic to Xbox titles; developed around BLACK (2006) and its host, [Blackout](https://github.com/raonygamer/blackout).
+The original Xbox kernel's exports, for titles that [bJIT](https://github.com/raonygamer/bJIT) runs. Generic to Xbox titles; developed around BLACK (2006) and its host, [bRunner](https://github.com/raonygamer/bRunner).
 
 > [!NOTE]
-> bKRNL is incomplete, and is not expected to become a complete Xbox kernel. It already does what it was built for: running BLACK under Blackout. It implements the exports that title needs, and further work is expected to focus mainly on performance rather than on coverage. Its API may change without notice. Builds are tested on Linux. Windows builds, cross-compiled with the `windows-cross` preset, pass the same unit tests under Wine, which serves only as a test harness; the game itself has not been run on Windows.
+> bKRNL is incomplete, and is not expected to become a complete Xbox kernel. It already does what it was built for: running BLACK under bRunner. It implements the exports that title needs, and further work is expected to focus mainly on performance rather than on coverage. Its API may change without notice. Builds are tested on Linux. Windows builds, cross-compiled with the `windows-cross` preset, pass the same unit tests under Wine, which serves only as a test harness; the game itself has not been run on Windows.
 
 ## Target
 
@@ -24,7 +24,7 @@ The kernel is written once, over a small host backend per platform; see [CONVENT
 
 ## What it implements
 
-Every kernel import of BLACK is bound. With them, BLACK runs through the XDK's startup, mounting its save and cache drives and reading the console settings. The libraries that drive the console's hardware, such as Direct3D and DirectSound, are the embedder's to replace; with Blackout replacing them, BLACK plays its videos and menus and runs into gameplay.
+Every kernel import of BLACK is bound. With them, BLACK runs through the XDK's startup, mounting its save and cache drives and reading the console settings. The libraries that drive the console's hardware, such as Direct3D and DirectSound, are the embedder's to replace; with bRunner replacing them, BLACK plays its videos and menus and runs into gameplay.
 
 | Subsystem | Covers |
 | --- | --- |
