@@ -38,7 +38,7 @@ Publish library headers under `<bkrnl/*.hpp>`, for example `<bkrnl/Kernel.hpp>`.
 
 ## Platforms
 
-bKRNL is one kernel. Exports, objects and their semantics are written once, in platform-independent code, on a small host backend underneath: the primitives the kernel needs from the operating system, such as waiting and signalling, clocks and files. Only the backend is per platform, and it implements each primitive natively: Linux in `libbkrnl.so`, Win32 in `bKRNL.dll`.
+bKRNL is one kernel. Exports, objects and their semantics are written once, in platform-independent code, on a small host backend underneath: the primitives the kernel needs from the operating system, such as waiting and signalling, clocks and files. Only the backend is per platform, and it implements each primitive natively: Linux in `libbKRNL.so`, Win32 in `bKRNL.dll`.
 
 Keep the backend in `bKRNL/src/host/`. Declare each primitive in a platform-independent header and implement it in files with a `POSIX` or `Windows` suffix, selected in CMake, as bJIT does. Keep backend interfaces at the level of primitives, not kernel exports, so that kernel logic never forks by platform. Keep `#ifdef` to small spots inside the backend. Do not emulate one platform's API on the other.
 

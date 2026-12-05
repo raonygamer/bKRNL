@@ -41,7 +41,7 @@ Every kernel import of BLACK is bound. With them, BLACK runs through the XDK's s
 
 Hardware that the XDK's own libraries drive, such as the GPU and the audio processor, is not emulated: interrupts can be connected but never fire.
 
-The shared library is `libbkrnl.so` on Linux and `bKRNL.dll` on Windows. It links the shared bJIT, so that the kernel and its embedder share one recompiler.
+The shared library is `libbKRNL.so` on Linux and `bKRNL.dll` on Windows. It links the shared bJIT, so that the kernel and its embedder share one recompiler.
 
 ## Layout
 
