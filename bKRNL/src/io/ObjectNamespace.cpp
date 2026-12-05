@@ -2,6 +2,7 @@
 
 #include "Status.hpp"
 #include "io/FileObject.hpp"
+#include "io/HostVolume.hpp"
 #include "io/IOLayout.hpp"
 
 #include <algorithm>
@@ -79,15 +80,15 @@ namespace bkrnl
         }
     }
 
-    void ObjectNamespace::initialize(KernelData& data, const std::filesystem::path& discRoot, const std::filesystem::path& storageRoot)
+    void ObjectNamespace::initialize(KernelData& data, std::unique_ptr<Volume> disc, const std::filesystem::path& storageRoot)
     {
-        const auto add = [&](std::string name, DeviceKind kind, std::uint32_t partition, std::filesystem::path root)
+        const auto add = [&](std::string name, DeviceKind kind, std::uint32_t partition, std::unique_ptr<Volume> files)
         {
             auto device = std::make_unique<Device>();
             device->Name = std::move(name);
             device->Kind = kind;
             device->Partition = partition;
-            device->Root = std::move(root);
+            device->Files = std::move(files);
             device->Object = data.allocate(sizeof(layout::DEVICE_OBJECT), 8);
             layout::DEVICE_OBJECT object{};
             object.Type = layout::DeviceObjectType;
@@ -100,16 +101,16 @@ namespace bkrnl
             bjit::store(device->Object, object);
             m_Devices.push_back(std::move(device));
         };
-        if (!discRoot.empty())
+        if (disc)
         {
-            add(std::string(s_DiscName), DeviceKind::Disc, 0, discRoot);
+            add(std::string(s_DiscName), DeviceKind::Disc, 0, std::move(disc));
         }
         if (!storageRoot.empty())
         {
-            add("\\device\\harddisk0\\partition0", DeviceKind::Disk, 0, storageRoot / "Partition0.bin");
+            add("\\device\\harddisk0\\partition0", DeviceKind::Disk, 0, std::make_unique<HostVolume>(storageRoot / "Partition0.bin", HostVolume::Layout::SectorFile));
             for (std::uint32_t partition = 1; partition <= s_Partitions; partition++)
             {
-                add(std::format("\\device\\harddisk0\\partition{}", partition), DeviceKind::Partition, partition, partitionFolder(storageRoot, partition));
+                add(std::format("\\device\\harddisk0\\partition{}", partition), DeviceKind::Partition, partition, std::make_unique<HostVolume>(partitionFolder(storageRoot, partition), HostVolume::Layout::Folder));
             }
         }
     }
@@ -178,45 +179,6 @@ namespace bkrnl
             }
             return DevicePath{ device, std::move(*relative), consumed == path.size() };
         }
-    }
-
-    std::filesystem::path ObjectNamespace::hostPath(const DevicePath& path) const
-    {
-        const Device& device = *path.Drive;
-        if (device.Kind != DeviceKind::Disc)
-        {
-            std::call_once(device.RootCreated, [&]
-            {
-                std::error_code error;
-                std::filesystem::create_directories(device.Kind == DeviceKind::Disk ? device.Root.parent_path() : device.Root, error);
-            });
-        }
-        if (device.isRaw())
-        {
-            return device.Root;
-        }
-        const std::string key = lowered(path.Relative);
-        {
-            std::scoped_lock lock(device.ResolvedMutex);
-            if (const auto it = device.Resolved.find(key); it != device.Resolved.end())
-            {
-                return it->second;
-            }
-        }
-        std::filesystem::path resolved = host::resolve(device.Root, path.Relative);
-        // Only names that exist stay the same until the device's names change.
-        if (host::statusOf(resolved))
-        {
-            std::scoped_lock lock(device.ResolvedMutex);
-            device.Resolved.emplace(key, resolved);
-        }
-        return resolved;
-    }
-
-    void ObjectNamespace::forgetHostPaths(const Device& device)
-    {
-        std::scoped_lock lock(device.ResolvedMutex);
-        device.Resolved.clear();
     }
 
     std::uint32_t ObjectNamespace::createLink(std::string_view name, std::string_view target)

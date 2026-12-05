@@ -5,7 +5,7 @@
 #include "memory/Pool.hpp"
 #include "objects/KernelObject.hpp"
 
-#include <filesystem>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -18,7 +18,7 @@ namespace bkrnl
     class FileObject final : public KernelObject
     {
     public:
-        FileObject(Pool& pool, bjit::Address body, const Device& device, std::string relativePath, std::filesystem::path hostPath, std::optional<host::File> file, bool volume, bool write, bool synchronous) noexcept;
+        FileObject(Pool& pool, bjit::Address body, const Device& device, std::string relativePath, std::unique_ptr<VolumeFile> file, bool volume, bool write, bool synchronous) noexcept;
         ~FileObject() override;
 
         bjit::Address waitObject() const noexcept override;
@@ -34,15 +34,10 @@ namespace bkrnl
             return m_RelativePath;
         }
 
-        const std::filesystem::path& hostPath() const noexcept
+        // The open file, for regular files and the disk's sectors.
+        const VolumeFile* file() const noexcept
         {
-            return m_HostPath;
-        }
-
-        // The host file, for regular files.
-        const host::File* file() const noexcept
-        {
-            return m_File ? &*m_File : nullptr;
+            return m_File.get();
         }
 
         bool isDirectory() const noexcept
@@ -70,8 +65,8 @@ namespace bkrnl
         std::int64_t position() const noexcept;
         void setPosition(std::int64_t position) noexcept;
 
-        // Records a new host path after a rename.
-        void moved(std::string relativePath, std::filesystem::path hostPath);
+        // Records its path after a rename.
+        void moved(std::string relativePath);
 
         // Guards the position and the directory listing.
         std::mutex Mutex;
@@ -86,8 +81,7 @@ namespace bkrnl
         Pool& m_Pool;
         const Device& m_Device;
         std::string m_RelativePath;
-        std::filesystem::path m_HostPath;
-        std::optional<host::File> m_File;
+        std::unique_ptr<VolumeFile> m_File;
         bool m_Volume;
         bool m_Write;
         bool m_Synchronous;

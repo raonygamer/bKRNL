@@ -18,12 +18,11 @@ namespace bkrnl
         }
     }
 
-    FileObject::FileObject(Pool& pool, bjit::Address body, const Device& device, std::string relativePath, std::filesystem::path hostPath, std::optional<host::File> file, bool volume, bool write, bool synchronous) noexcept :
+    FileObject::FileObject(Pool& pool, bjit::Address body, const Device& device, std::string relativePath, std::unique_ptr<VolumeFile> file, bool volume, bool write, bool synchronous) noexcept :
         KernelObject(ObjectType::File, body),
         m_Pool(pool),
         m_Device(device),
         m_RelativePath(std::move(relativePath)),
-        m_HostPath(std::move(hostPath)),
         m_File(std::move(file)),
         m_Volume(volume),
         m_Write(write),
@@ -43,9 +42,7 @@ namespace bkrnl
         if (DeletePending)
         {
             m_File.reset();
-            static_cast<void>(host::remove(m_HostPath));
-            std::scoped_lock lock(m_Device.ResolvedMutex);
-            m_Device.Resolved.clear();
+            static_cast<void>(m_Device.Files->remove(m_RelativePath));
         }
         m_Pool.free(body());
     }
@@ -65,9 +62,8 @@ namespace bkrnl
         bjit::store(fieldOf(body(), offsetof(layout::FILE_OBJECT, CurrentByteOffset)), position);
     }
 
-    void FileObject::moved(std::string relativePath, std::filesystem::path hostPath)
+    void FileObject::moved(std::string relativePath)
     {
         m_RelativePath = std::move(relativePath);
-        m_HostPath = std::move(hostPath);
     }
 }

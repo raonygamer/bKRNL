@@ -1,12 +1,12 @@
 #pragma once
 
+#include "io/Volume.hpp"
+
 #include <bjit/Memory.hpp>
 
 #include <cstdint>
-#include <filesystem>
-#include <mutex>
+#include <memory>
 #include <string>
-#include <unordered_map>
 
 namespace bkrnl
 {
@@ -19,15 +19,15 @@ namespace bkrnl
         Disk
     };
 
-    // A storage device of the title's, backed by a host folder: the disc, or a hard disk
-    // partition; or, for the whole disk, a host file that holds its sectors.
+    // A storage device of the title's: the disc, a hard disk partition, or the whole disk,
+    // with the volume that holds its files, or for the disk its sectors.
     struct Device
     {
         // Lower-cased, as the namespace matches it.
         std::string Name;
         DeviceKind Kind;
         std::uint32_t Partition;
-        std::filesystem::path Root;
+        std::unique_ptr<Volume> Files;
         // The DEVICE_OBJECT in kernel data that the device's file objects point at.
         bjit::Address Object;
 
@@ -45,13 +45,5 @@ namespace bkrnl
         {
             return Kind == DeviceKind::Disc ? 2048 : 512;
         }
-
-        // Partition folders are created when first used.
-        mutable std::once_flag RootCreated;
-
-        // Host paths found for lower-cased relative paths, so that each name is searched
-        // for once. Writable devices drop entries as names change.
-        mutable std::mutex ResolvedMutex;
-        mutable std::unordered_map<std::string, std::filesystem::path> Resolved;
     };
 }

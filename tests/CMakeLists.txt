@@ -1,4 +1,5 @@
 add_executable(bKRNLTests
+    DiscImageTest.cpp
     KernelTest.cpp
     Main.cpp
     TitleImage.cpp

@@ -34,18 +34,13 @@ namespace bkrnl
             bool Volume = false;
         };
 
-        // Creates the disc, the hard disk and its partitions, with their device objects in
-        // kernel data.
-        void initialize(KernelData& data, const std::filesystem::path& discRoot, const std::filesystem::path& storageRoot);
+        // Creates the disc, where there is one, and where storageRoot is given, the hard disk
+        // and its partitions, with their device objects in kernel data.
+        void initialize(KernelData& data, std::unique_ptr<Volume> disc, const std::filesystem::path& storageRoot);
 
         // Resolves an object name, relative to root when given, to a device path, or
         // returns the NTSTATUS that says why it names no file.
         std::variant<DevicePath, std::uint32_t> resolve(std::string_view name, const FileObject* root) const;
-
-        // The host path of a device path, matching existing names without regard to case.
-        std::filesystem::path hostPath(const DevicePath& path) const;
-        // Forgets host paths found on a device, after names on it change.
-        static void forgetHostPaths(const Device& device);
 
         std::uint32_t createLink(std::string_view name, std::string_view target);
         std::uint32_t deleteLink(std::string_view name);

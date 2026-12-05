@@ -1,5 +1,6 @@
 #pragma once
 
+#include <bkrnl/DiscImage.hpp>
 #include <bkrnl/Export.hpp>
 #include <bkrnl/Log.hpp>
 
@@ -33,8 +34,11 @@ namespace bkrnl
 
     struct KernelOptions
     {
-        // The folder the title's disc is in, which it sees as \Device\CdRom0.
+        // The folder the title's disc is in, which it sees as \Device\CdRom0, where Disc is
+        // not given.
         std::filesystem::path DiscRoot;
+        // The title's disc as an image, which it sees as \Device\CdRom0.
+        std::shared_ptr<const DiscImage> Disc;
         // The folder that holds the hard disk's partitions, one subfolder each, named
         // Partition1 to Partition7. Created as the title writes to them. A partition
         // without its folder uses the one named for its drive letter where there is one:

@@ -26,10 +26,14 @@ set(BKRNL_SOURCES
     src/exports/ExportTable.cpp
     src/hal/HalExports.cpp
     src/image/SectionExports.cpp
+    src/io/DiscImage.cpp
+    src/io/DiscVolume.cpp
     src/io/FileObject.cpp
+    src/io/HostVolume.cpp
     src/io/IOExports.cpp
     src/io/IOQueue.cpp
     src/io/ObjectNamespace.cpp
+    src/io/XDVDFS.cpp
     src/memory/ContiguousMemory.cpp
     src/memory/KernelData.cpp
     src/memory/MemoryManager.cpp
@@ -60,6 +64,7 @@ function(bkrnl_configure_library target bjit_target)
     target_sources(${target}
         PRIVATE ${BKRNL_SOURCES}
         PUBLIC FILE_SET HEADERS BASE_DIRS include FILES
+            include/bkrnl/DiscImage.hpp
             include/bkrnl/Export.hpp
             include/bkrnl/Kernel.hpp
             include/bkrnl/Log.hpp

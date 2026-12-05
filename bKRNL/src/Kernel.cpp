@@ -9,6 +9,8 @@
 #include "exports/ExportTable.hpp"
 #include "hal/HalExports.hpp"
 #include "image/SectionExports.hpp"
+#include "io/DiscVolume.hpp"
+#include "io/HostVolume.hpp"
 #include "io/IOExports.hpp"
 #include "io/ObjectNamespace.hpp"
 #include "memory/MemoryManager.hpp"
@@ -111,7 +113,16 @@ namespace bkrnl
         kernel.Objects.initialize(kernel.Memory.data());
         kernel.HAL.initialize(kernel.Memory.data());
         kernel.Sections.initialize();
-        kernel.Names.initialize(kernel.Memory.data(), kernel.Options.DiscRoot, kernel.Options.StorageRoot);
+        std::unique_ptr<Volume> disc;
+        if (kernel.Options.Disc)
+        {
+            disc = std::make_unique<DiscVolume>(kernel.Options.Disc);
+        }
+        else if (!kernel.Options.DiscRoot.empty())
+        {
+            disc = std::make_unique<HostVolume>(kernel.Options.DiscRoot, HostVolume::Layout::ReadOnlyFolder);
+        }
+        kernel.Names.initialize(kernel.Memory.data(), std::move(disc), kernel.Options.StorageRoot);
         auto callbacks = recompiler.setExecutionCallbacks({
             .StopRequested = [&kernel]
         {

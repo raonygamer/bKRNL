@@ -323,18 +323,19 @@ namespace bkrnl
         }
         const auto& path = std::get<ObjectNamespace::DevicePath>(resolved);
         const Device& device = *path.Drive;
-        const std::filesystem::path hostPath = m_Names.hostPath(path);
+        const Volume& files = *device.Files;
         const bool write = (access & s_WriteAccess) != 0;
         const bool wantsDirectory = (options & option::DirectoryFile) != 0;
-        std::optional<host::File> file;
+        std::unique_ptr<VolumeFile> file;
         std::uint32_t information = created::Opened;
         const bool volume = path.Volume && device.Kind == DeviceKind::Partition;
         if (volume)
         {
-            // The partition's folder stands for its file system; its sectors are not kept.
+            // The partition's folder stands for its file system, made as it is written; its
+            // sectors are not kept.
             if (write)
             {
-                static_cast<void>(m_Names.hostPath(path));
+                static_cast<void>(files.status({}));
             }
         }
         else if (device.isRaw())
@@ -346,7 +347,7 @@ namespace bkrnl
                 fail(status::ObjectPathNotFound);
                 return;
             }
-            auto opened = host::File::open(hostPath, host::OpenMode::Always, true, false);
+            auto opened = files.open({}, host::OpenMode::Always, true, false);
             if (!opened)
             {
                 fail(statusOf(opened.error()));
@@ -357,7 +358,7 @@ namespace bkrnl
         else
         {
 
-            const auto existing = host::statusOf(hostPath);
+            const auto existing = files.status(path.Relative);
             if (!existing && existing.error() != host::FileError::NotFound)
             {
                 fail(statusOf(existing.error()));
@@ -388,7 +389,7 @@ namespace bkrnl
                 }
                 if (!existing->Directory)
                 {
-                    auto opened = host::File::open(hostPath, host::OpenMode::Existing, write || truncate, truncate);
+                    auto opened = files.open(path.Relative, host::OpenMode::Existing, write || truncate, truncate);
                     if (!opened)
                     {
                         fail(statusOf(opened.error()));
@@ -408,7 +409,7 @@ namespace bkrnl
             {
                 if (createDisposition == disposition::Open || createDisposition == disposition::Overwrite)
                 {
-                    fail(host::statusOf(hostPath.parent_path()) ? status::ObjectNameNotFound : status::ObjectPathNotFound);
+                    fail(files.status(parentOf(path.Relative)) ? status::ObjectNameNotFound : status::ObjectPathNotFound);
                     return;
                 }
                 if (device.readOnly())
@@ -416,14 +417,14 @@ namespace bkrnl
                     fail(status::MediaWriteProtected);
                     return;
                 }
-                if (!host::statusOf(hostPath.parent_path()))
+                if (!files.status(parentOf(path.Relative)))
                 {
                     fail(status::ObjectPathNotFound);
                     return;
                 }
                 if (wantsDirectory)
                 {
-                    if (auto made = host::createDirectory(hostPath); !made)
+                    if (auto made = files.createDirectory(path.Relative); !made)
                     {
                         fail(statusOf(made.error()));
                         return;
@@ -431,7 +432,7 @@ namespace bkrnl
                 }
                 else
                 {
-                    auto opened = host::File::open(hostPath, host::OpenMode::New, true, false);
+                    auto opened = files.open(path.Relative, host::OpenMode::New, true, false);
                     if (!opened)
                     {
                         fail(statusOf(opened.error()));
@@ -449,15 +450,15 @@ namespace bkrnl
             fail(status::InsufficientResources);
             return;
         }
-        auto object = std::make_shared<FileObject>(m_Pool, body, device, path.Relative, hostPath, std::move(file), volume, (write || device.isRaw()) && !device.readOnly(), (options & option::SynchronousIO) != 0);
+        auto object = std::make_shared<FileObject>(m_Pool, body, device, path.Relative, std::move(file), volume, (write || device.isRaw()) && !device.readOnly(), (options & option::SynchronousIO) != 0);
         object->DeletePending = (options & option::DeleteOnClose) != 0;
         bjit::store(handleOut, m_Objects.insert(std::move(object)));
-        m_Log.print(LogCategory::Files, "{} {}{} · {}", information == created::Created ? "created" : "opened", *name, write ? " for writing" : "", hostPath.string());
+        m_Log.print(LogCategory::Files, "{} {}{} · {}", information == created::Created ? "created" : "opened", *name, write ? " for writing" : "", files.describe(path.Relative));
         storeStatusBlock(statusBlock, status::Success, information);
         frame.returns(status::Success);
     }
 
-    // A partition's sectors. Its file system is the host folder, so sectors read as zeros
+    // A partition's sectors. Its file system is its volume's, so sectors read as zeros
     // and writes are dropped, except that writing a new FATX superblock formats it: the
     // partition starts over empty, as the cache partitions do when a title claims one.
     IOExports::TransferResult IOExports::transferVolume(FileObject& file, bool write, std::uint64_t offset, bjit::Address buffer, std::uint32_t length)
@@ -470,14 +471,7 @@ namespace bkrnl
         }
         if (offset == 0 && length >= 4 && bjit::load<std::uint32_t>(buffer) == s_FATXSignature)
         {
-            const Device& device = file.device();
-            std::error_code error;
-            for (const auto& entry : std::filesystem::directory_iterator(device.Root, error))
-            {
-                std::filesystem::remove_all(entry.path(), error);
-            }
-            ObjectNamespace::forgetHostPaths(device);
-            if (error)
+            if (!file.device().Files->format())
             {
                 return { status::Unsuccessful, 0 };
             }
@@ -491,7 +485,7 @@ namespace bkrnl
         {
             return transferVolume(file, write, offset, buffer, length);
         }
-        const host::File& host = *file.file();
+        const VolumeFile& host = *file.file();
         if (appendToEnd)
         {
             const auto current = host.status();
@@ -620,13 +614,19 @@ namespace bkrnl
         }
         if (informationClass == information::Internal)
         {
-            return storeInformation(out, length, static_cast<std::uint64_t>(std::hash<std::string>{}(file.hostPath().string())), written);
+            // The same for each name of the file, as its case does not matter.
+            std::string key = file.device().Name + '\\' + file.relativePath();
+            std::ranges::transform(key, key.begin(), [](unsigned char c)
+            {
+                return static_cast<char>(c >= 'A' && c <= 'Z' ? c + 32 : c);
+            });
+            return storeInformation(out, length, static_cast<std::uint64_t>(std::hash<std::string>{}(key)), written);
         }
         if (file.isVolume())
         {
             return status::InvalidParameter;
         }
-        const auto current = file.file() ? file.file()->status() : host::statusOf(file.hostPath());
+        const auto current = file.file() ? file.file()->status() : file.device().Files->status(file.relativePath());
         if (!current)
         {
             return statusOf(current.error());
@@ -682,7 +682,7 @@ namespace bkrnl
             {
                 return status::InfoLengthMismatch;
             }
-            if (file.isDirectory() && host::listDirectory(file.hostPath()).value_or(std::vector<host::DirectoryEntry>{}).size() != 0)
+            if (file.isDirectory() && file.device().Files->list(file.relativePath()).value_or(std::vector<host::DirectoryEntry>{}).size() != 0)
             {
                 return status::DirectoryNotEmpty;
             }
@@ -727,14 +727,12 @@ namespace bkrnl
             {
                 return status::NotSupported;
             }
-            std::filesystem::path hostTarget = m_Names.hostPath(target);
             std::scoped_lock lock(file.Mutex);
-            if (const auto renamed = host::rename(file.hostPath(), hostTarget, replace); !renamed)
+            if (const auto renamed = file.device().Files->rename(file.relativePath(), target.Relative, replace); !renamed)
             {
                 return statusOf(renamed.error());
             }
-            ObjectNamespace::forgetHostPaths(file.device());
-            file.moved(target.Relative, std::move(hostTarget));
+            file.moved(target.Relative);
             return status::Success;
         }
         default:
@@ -752,7 +750,7 @@ namespace bkrnl
         std::uint64_t available = 0;
         if (informationClass == volume::Size || informationClass == volume::FullSize)
         {
-            const auto space = host::volumeSpace(device.Root);
+            const auto space = device.Files->space();
             if (!space)
             {
                 return statusOf(space.error());
@@ -817,7 +815,7 @@ namespace bkrnl
         const bool first = !file.Listing || restart;
         if (first)
         {
-            auto listing = host::listDirectory(file.hostPath());
+            auto listing = file.device().Files->list(file.relativePath());
             if (!listing)
             {
                 return statusOf(listing.error());
@@ -879,7 +877,7 @@ namespace bkrnl
     {
         const Device& device = file.device();
         std::uint64_t capacity = s_MaximumPartitionSize;
-        if (const auto space = host::volumeSpace(device.Root))
+        if (const auto space = device.Files->space())
         {
             capacity = std::min(space->Capacity, s_MaximumPartitionSize);
         }
@@ -988,7 +986,7 @@ namespace bkrnl
                 return;
             }
             const auto& path = std::get<ObjectNamespace::DevicePath>(resolved);
-            const auto current = host::statusOf(m_Names.hostPath(path));
+            const auto current = path.Drive->Files->status(path.Relative);
             if (!current)
             {
                 frame.returns(statusOf(current.error()));
