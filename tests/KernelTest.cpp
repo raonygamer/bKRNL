@@ -19,7 +19,7 @@ namespace bkrnl::tests
         constexpr bjit::Address s_Markers = TitleImage::DataAddress + 0x100;
 
         // Runs a title on the kernel until it stops, then returns how it stopped.
-        std::optional<bjit::StopInfo> runTitle(bjit::Recompiler& recompiler, KernelOptions options = {})
+        std::optional<bjit::StopInfo> run(bjit::Recompiler& recompiler, KernelOptions options = {})
         {
             options.Log = [](LogCategory, std::string_view)
             {
@@ -158,7 +158,7 @@ namespace bkrnl::tests
         {
             bjit::Recompiler recompiler;
             BKRNL_CHECK(recompiler.loadXBE(bjit::XBEImage::parse(TitleImage::build(s_ExceptionsCode, { 302, 312, 258 })).value()));
-            const auto stop = runTitle(recompiler);
+            const auto stop = run(recompiler);
             BKRNL_CHECK(stop && stop->Reason == bjit::StopReason::ThreadExit);
             // The inner handler saw the unwind, the outer one the exception, and the chain
             // ended empty.
@@ -227,7 +227,7 @@ namespace bkrnl::tests
             // The image's own memory is not reserved through bJIT, so it is not tracked.
             const bjit::Address markerPage = s_Markers & ~0xFFFu;
             const bool tracked = recompiler.trackTitleWrites(markerPage, 0x1000).has_value();
-            const auto stop = runTitle(recompiler, KernelOptions{ .DiscRoot = {}, .StorageRoot = storage, .Log = {}, .Widescreen = true });
+            const auto stop = run(recompiler, KernelOptions{ .DiscRoot = {}, .StorageRoot = storage, .Log = {}, .Widescreen = true });
             BKRNL_CHECK(stop && stop->Reason == bjit::StopReason::ThreadExit);
             if (tracked)
             {
