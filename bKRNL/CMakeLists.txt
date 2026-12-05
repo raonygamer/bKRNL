@@ -2,6 +2,15 @@ cmake_minimum_required(VERSION 3.25)
 project(bKRNL VERSION 0.1.0 LANGUAGES C CXX)
 
 option(BKRNL_BUILD_SHARED "Also build bKRNL as a .so or .dll" ${PROJECT_IS_TOP_LEVEL})
+# The threads, memory, files and sections categories cost a check in exports titles call
+# often, so release builds leave them out. The title's debug output and the kernel's
+# diagnostics are always built.
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(BKRNL_LOGGING_DEFAULT ON)
+else()
+    set(BKRNL_LOGGING_DEFAULT OFF)
+endif()
+option(BKRNL_LOGGING "Build the log's threads, memory, files and sections categories in" ${BKRNL_LOGGING_DEFAULT})
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/Dependencies.cmake")
 
@@ -53,10 +62,11 @@ function(bkrnl_configure_library target bjit_target)
         PUBLIC FILE_SET HEADERS BASE_DIRS include FILES
             include/bkrnl/Export.hpp
             include/bkrnl/Kernel.hpp
+            include/bkrnl/Log.hpp
     )
     target_compile_features(${target} PUBLIC cxx_std_23)
     target_include_directories(${target} PRIVATE src)
-    target_compile_definitions(${target} PRIVATE BKRNL_VERSION="${PROJECT_VERSION}")
+    target_compile_definitions(${target} PRIVATE BKRNL_VERSION="${PROJECT_VERSION}" BKRNL_LOGGING=$<BOOL:${BKRNL_LOGGING}>)
     # The kernel and its embedder must share one bJIT.
     target_link_libraries(${target} PUBLIC ${bjit_target})
     set_target_properties(${target} PROPERTIES

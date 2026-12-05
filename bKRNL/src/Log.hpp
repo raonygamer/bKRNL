@@ -20,9 +20,13 @@ namespace bkrnl
         {
         }
 
+        // The categories built in; see builtLogCategories.
+        static constexpr LogCategories Built = (LogCategory::Debug | LogCategory::Diagnostics) | (BKRNL_LOGGING ? (LogCategory::Threads | LogCategory::Memory) | (LogCategory::Files | LogCategory::Sections) : 0u);
+
         bool enabled(LogCategory category) const noexcept
         {
-            return (m_Categories & static_cast<LogCategories>(category)) != 0;
+            // A category built out folds to false where it is named, taking its lines.
+            return (Built & static_cast<LogCategories>(category)) != 0 && (m_Categories & static_cast<LogCategories>(category)) != 0;
         }
 
         void write(LogCategory category, std::string_view line) const

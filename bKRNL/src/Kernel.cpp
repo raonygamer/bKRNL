@@ -82,6 +82,11 @@ namespace bkrnl
         ExportTable Exports;
     };
 
+    LogCategories builtLogCategories() noexcept
+    {
+        return Log::Built;
+    }
+
     std::string_view version() noexcept
     {
         return BKRNL_VERSION;

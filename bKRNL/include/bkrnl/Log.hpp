@@ -1,5 +1,7 @@
 #pragma once
 
+#include <bkrnl/Export.hpp>
+
 #include <cstdint>
 #include <functional>
 #include <string_view>
@@ -31,6 +33,11 @@ namespace bkrnl
     {
         return static_cast<LogCategories>(a) | static_cast<LogCategories>(b);
     }
+
+    // The categories this build of bKRNL has: the title's debug output and the kernel's
+    // diagnostics always, the others with the BKRNL_LOGGING build option, which only debug
+    // builds have by default.
+    BKRNL_API LogCategories builtLogCategories() noexcept;
 
     // Receives a line at a time, without a line end, on the thread that writes it.
     using LogSink = std::function<void(LogCategory category, std::string_view line)>;
