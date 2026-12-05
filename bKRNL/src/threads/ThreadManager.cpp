@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstring>
 #include <thread>
 #include <utility>
 
@@ -440,6 +441,61 @@ namespace bkrnl
             m_Recompiler.requestStop();
         }
         // Without open handles or references, the thread's memory goes with it here.
+    }
+
+    bjit::Result<bjit::ThreadStart> ThreadManager::onThreadAttached(bjit::ThreadID id)
+    {
+        const ThreadParameters parameters{
+            .StackSize = s_MinimumStackSize,
+            .TLSSize = m_TLSSize,
+            .ExtensionSize = 0,
+            .UniqueID = nextUniqueID(),
+            .System = true,
+        };
+        auto thread = KernelThread::create(m_System, parameters);
+        if (!thread)
+        {
+            return std::unexpected(std::move(thread.error()));
+        }
+        // XAPI's thread startup fills a thread's TLS from the image's template; an attached
+        // thread runs none, so the kernel does.
+        const bjit::XBEImage* const image = m_Recompiler.image();
+        if (const auto* tls = image && image->tlsDirectory() ? &*image->tlsDirectory() : nullptr; tls && std::uint64_t(tls->DataEnd) - tls->DataStart + tls->ZeroFillSize <= m_TLSSize)
+        {
+            const std::uint32_t data = tls->DataEnd - tls->DataStart;
+            std::memcpy(bjit::toPointer<void>((*thread)->tlsData()), bjit::toPointer<const void>(tls->DataStart), data);
+            std::memset(bjit::toPointer<void>((*thread)->tlsData() + data), 0, tls->ZeroFillSize);
+            bjit::TitleWrites::note((*thread)->tlsData(), data + tls->ZeroFillSize);
+        }
+        const bjit::ThreadStart start = (*thread)->prepareCall(0, {}, s_ThreadReturnAddress);
+        std::scoped_lock lock(m_Mutex);
+        (*thread)->HostID = id;
+        m_Running.emplace(id, *thread);
+        m_ByETHREAD.emplace((*thread)->ethread(), thread->get());
+        m_Log.print(LogCategory::Threads, "attached thread {} for a host thread", (*thread)->uniqueID());
+        return start;
+    }
+
+    void ThreadManager::onThreadDetached(bjit::ThreadID id)
+    {
+        std::shared_ptr<KernelThread> detached;
+        {
+            std::scoped_lock lock(m_Mutex);
+            const auto it = m_Running.find(id);
+            if (it == m_Running.end())
+            {
+                return;
+            }
+            detached = std::move(it->second);
+            m_Running.erase(it);
+            m_ByETHREAD.erase(detached->ethread());
+        }
+        if (detached->HoldsDispatchLevel)
+        {
+            detached->HoldsDispatchLevel = false;
+            m_DispatchLevel.release();
+        }
+        m_Dispatcher.signal(detached->ethread(), 1);
     }
 
     void ThreadManager::onStopRequested()

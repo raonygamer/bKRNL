@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 namespace bkrnl::tests
@@ -99,6 +100,34 @@ namespace bkrnl::tests
             kernel->setEventObject(event);
             BKRNL_CHECK(bjit::load<std::int32_t>(event + 4) == 1);
             kernel->freePool(event);
+        });
+
+        const TestCase s_AttachedThreads("A host thread that calls title code is a kernel thread of its own", []
+        {
+            // The entry point returns at once; at +1: mov eax, fs:[0x28], the current
+            // ETHREAD; ret.
+            constexpr std::uint8_t code[] = { 0xC3, 0x64, 0xA1, 0x28, 0x00, 0x00, 0x00, 0xC3 };
+            bjit::Recompiler recompiler;
+            BKRNL_CHECK(recompiler.loadXBE(bjit::XBEImage::parse(TitleImage::build(code, {})).value()));
+            auto kernel = Kernel::attach(recompiler, { .Log = [](LogCategory, std::string_view)
+            {
+            } });
+            BKRNL_CHECK(kernel);
+            if (!kernel)
+            {
+                return;
+            }
+            const auto first = recompiler.call(TitleImage::TextAddress + 1, {});
+            BKRNL_CHECK(first.Status == bjit::TitleCallStatus::Returned && first.EAX >= 0x80000000);
+            // The same thread keeps its ETHREAD; another host thread gets its own.
+            const auto again = recompiler.call(TitleImage::TextAddress + 1, {});
+            BKRNL_CHECK(again.Status == bjit::TitleCallStatus::Returned && again.EAX == first.EAX);
+            bjit::TitleCallResult other{};
+            std::thread([&]
+            {
+                other = recompiler.call(TitleImage::TextAddress + 1, {});
+            }).join();
+            BKRNL_CHECK(other.Status == bjit::TitleCallStatus::Returned && other.EAX >= 0x80000000 && other.EAX != first.EAX);
         });
 
         // Assembled from titles/Exceptions.s: raises an exception through two handlers, the

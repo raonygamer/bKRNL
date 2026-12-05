@@ -123,6 +123,14 @@ namespace bkrnl
         {
             kernel.Threads.onThreadStopped(stop);
         },
+            .ThreadAttached = [&kernel](bjit::ThreadID id)
+        {
+            return kernel.Threads.onThreadAttached(id);
+        },
+            .ThreadDetached = [&kernel](bjit::ThreadID id)
+        {
+            kernel.Threads.onThreadDetached(id);
+        },
         });
         if (!callbacks)
         {
@@ -225,6 +233,7 @@ namespace bkrnl
             const std::uint64_t data = std::uint64_t(tls->DataEnd) - tls->DataStart + tls->ZeroFillSize;
             tlsSize = static_cast<std::uint32_t>((data + s_TLSAlignment - 1) / s_TLSAlignment * s_TLSAlignment) + s_TLSReserve;
         }
+        m_State->Threads.setTLSSize(tlsSize);
         const ThreadParameters parameters{
             .StackSize = std::max(image.stackCommit(), s_MinimumStackSize),
             .TLSSize = tlsSize,

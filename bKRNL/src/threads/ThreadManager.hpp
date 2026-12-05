@@ -58,6 +58,16 @@ namespace bkrnl
         // Recompiler callbacks.
         void onThreadStopped(const bjit::StopInfo& stop);
         void onStopRequested();
+        // A host thread that calls title code becomes a kernel thread of its own, which does
+        // not keep the title running, with the image's TLS: see bjit::ExecutionCallbacks.
+        bjit::Result<bjit::ThreadStart> onThreadAttached(bjit::ThreadID id);
+        void onThreadDetached(bjit::ThreadID id);
+
+        // The TLS each of the title's threads gets, which the kernel's start sets.
+        void setTLSSize(std::uint32_t size) noexcept
+        {
+            m_TLSSize = size;
+        }
 
         std::uint32_t nextUniqueID() noexcept
         {
@@ -94,5 +104,6 @@ namespace bkrnl
         // when there are none.
         std::atomic<std::uint32_t> m_Suspended = 0;
         std::atomic<std::uint32_t> m_NextUniqueID = 0x10;
+        std::uint32_t m_TLSSize = 0;
     };
 }

@@ -51,6 +51,12 @@ namespace bkrnl
             return m_KPCR;
         }
 
+        // The thread's TLS data, at the top of its stack.
+        bjit::Address tlsData() const noexcept
+        {
+            return m_TLSData;
+        }
+
         std::uint32_t uniqueID() const noexcept
         {
             return m_UniqueID;
