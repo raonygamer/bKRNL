@@ -14,7 +14,7 @@ bJIT translates and runs a title's code; bKRNL is the kernel that code calls. `b
 | Option | Meaning |
 | --- | --- |
 | `DiscRoot` | The folder the title sees as its disc, `\Device\CdRom0` |
-| `StorageRoot` | The folder for the hard disk: `Partition1` to `Partition7` as subfolders, and the disk's own sectors in `Partition0.bin` |
+| `StorageRoot` | The folder for the hard disk: `Partition1` to `Partition7` as subfolders, or for a partition without its folder, the one named for its drive letter (`E`, `C`, `X`, `Y`, `Z`, `F`, `G`), and the disk's own sectors in `Partition0.bin` |
 | `Log` | Receives the title's `DbgPrint` output and the kernel's diagnostics; standard error without one |
 | `LogCategories` | What `Log` receives: the title's debug output and the kernel's diagnostics by default, and on request the threads the title starts and ends, the memory it allocates and frees, the files it opens and the sections it loads, in builds with the `BKRNL_LOGGING` option, which only debug builds have by default |
 | `Widescreen` | The console setting titles read to choose their aspect ratio |

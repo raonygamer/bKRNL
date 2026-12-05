@@ -207,10 +207,16 @@ namespace bkrnl::tests
             std::memcpy(data.data() + text, name.data(), name.size());
         }
 
-        const TestCase s_Files("A title writes a file on a partition and reads it back under any case", []
+        // Runs the title that writes Partition1\Slot.BIN and reads it back, on a hard disk
+        // whose partition is in folder, made first where it is not Partition1.
+        void writeAndReadBack(std::string_view folder)
         {
             const std::filesystem::path storage = std::filesystem::temp_directory_path() / "bkrnl-tests-storage";
             std::filesystem::remove_all(storage);
+            if (folder != "Partition1")
+            {
+                std::filesystem::create_directories(storage / folder);
+            }
             std::array<std::byte, 0x100> data{};
             putName(data, 0x40, 0x80, 0x90, "\\Device\\Harddisk0\\Partition1\\Slot.BIN");
             putName(data, 0x50, 0x88, 0xC0, "\\device\\harddisk0\\partition1\\slot.bin");
@@ -237,12 +243,22 @@ namespace bkrnl::tests
             BKRNL_CHECK(marker(6) == 4);
             {
                 // Closed before the storage goes: Windows deletes no file that is open.
-                std::ifstream written(storage / "Partition1" / "Slot.BIN", std::ios::binary);
+                std::ifstream written(storage / folder / "Slot.BIN", std::ios::binary);
                 char contents[5] = {};
                 written.read(contents, 4);
                 BKRNL_CHECK(std::string_view(contents) == "XBOX");
             }
             std::filesystem::remove_all(storage);
+        }
+
+        const TestCase s_Files("A title writes a file on a partition and reads it back under any case", []
+        {
+            writeAndReadBack("Partition1");
+        });
+
+        const TestCase s_LetteredFiles("A partition without its folder uses the one named for its drive letter", []
+        {
+            writeAndReadBack("E");
         });
     }
 }

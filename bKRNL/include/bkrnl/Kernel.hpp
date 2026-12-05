@@ -36,7 +36,9 @@ namespace bkrnl
         // The folder the title's disc is in, which it sees as \Device\CdRom0.
         std::filesystem::path DiscRoot;
         // The folder that holds the hard disk's partitions, one subfolder each, named
-        // Partition1 to Partition7. Created as the title writes to them.
+        // Partition1 to Partition7. Created as the title writes to them. A partition
+        // without its folder uses the one named for its drive letter where there is one:
+        // E, C, X, Y, Z, F and G.
         std::filesystem::path StorageRoot;
         // Receives the lines of LogCategories, a line at a time, on the thread that writes
         // it. Without one, they go to standard error.

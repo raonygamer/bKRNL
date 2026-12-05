@@ -5,6 +5,7 @@
 #include "io/IOLayout.hpp"
 
 #include <algorithm>
+#include <array>
 #include <format>
 #include <mutex>
 #include <system_error>
@@ -19,6 +20,22 @@ namespace bkrnl
         constexpr std::string_view s_DiscName = "\\device\\cdrom0";
         constexpr std::string_view s_LinkPrefix = "\\??\\";
         constexpr std::size_t s_MaximumLinkDepth = 8;
+        // The drive letters the XDK gives partitions 1 to 7.
+        constexpr std::array<char, s_Partitions> s_DriveLetters{ 'E', 'C', 'X', 'Y', 'Z', 'F', 'G' };
+
+        // Partition's folder in storageRoot: PartitionN, or where only it exists, the folder
+        // named for its drive letter, as hard disks were laid out before.
+        std::filesystem::path partitionFolder(const std::filesystem::path& storageRoot, std::uint32_t partition)
+        {
+            std::filesystem::path folder = storageRoot / std::format("Partition{}", partition);
+            std::filesystem::path lettered = storageRoot / std::string(1, s_DriveLetters[partition - 1]);
+            std::error_code error;
+            if (!std::filesystem::exists(folder, error) && std::filesystem::is_directory(lettered, error))
+            {
+                return lettered;
+            }
+            return folder;
+        }
 
         std::string lowered(std::string_view text)
         {
@@ -92,7 +109,7 @@ namespace bkrnl
             add("\\device\\harddisk0\\partition0", DeviceKind::Disk, 0, storageRoot / "Partition0.bin");
             for (std::uint32_t partition = 1; partition <= s_Partitions; partition++)
             {
-                add(std::format("\\device\\harddisk0\\partition{}", partition), DeviceKind::Partition, partition, storageRoot / std::format("Partition{}", partition));
+                add(std::format("\\device\\harddisk0\\partition{}", partition), DeviceKind::Partition, partition, partitionFolder(storageRoot, partition));
             }
         }
     }
