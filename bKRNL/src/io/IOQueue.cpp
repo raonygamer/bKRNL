@@ -1,5 +1,9 @@
 #include "io/IOQueue.hpp"
 
+#include "host/ThreadName.hpp"
+
+#include <format>
+
 namespace bkrnl
 {
     IOQueue::IOQueue(unsigned workers)
@@ -7,8 +11,9 @@ namespace bkrnl
         m_Workers.reserve(workers);
         for (unsigned i = 0; i < workers; i++)
         {
-            m_Workers.emplace_back([this](std::stop_token stop)
+            m_Workers.emplace_back([this, i](std::stop_token stop)
             {
+                host::nameThisThread(std::format("Kernel IO {}", i + 1));
                 run(stop);
             });
         }

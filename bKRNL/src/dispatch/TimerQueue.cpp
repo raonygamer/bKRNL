@@ -1,6 +1,7 @@
 #include "dispatch/TimerQueue.hpp"
 
 #include "dispatch/DispatcherLayout.hpp"
+#include "host/ThreadName.hpp"
 
 #include <cstddef>
 
@@ -11,6 +12,7 @@ namespace bkrnl
         m_DPCs(dpcs),
         m_Thread([this](std::stop_token stop)
     {
+        host::nameThisThread("Kernel Timers");
         run(stop);
     })
     {
