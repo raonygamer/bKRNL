@@ -21,7 +21,7 @@ bJIT translates and runs a title's code; bKRNL is the kernel that code calls. `b
 | `Widescreen` | The console setting titles read to choose their aspect ratio |
 | `Speakers` | The console's audio setting, stereo, mono or surround, which titles read to choose how they mix |
 
-`DiscImage` (`<bkrnl/DiscImage.hpp>`) reads a disc's file system, XDVDFS, from an image: one of the game's volume alone, as extract-xiso makes them, or of the whole disc, as redump's are, with the video partition first. It reads the directories once as it opens the image, in a few milliseconds, and each read of a file is one read of the image where the file lies, so the title streams its films and sounds from it as from a folder. An embedder reads files from it too, such as the title's `default.xbe`.
+`DiscImage` (`<bkrnl/DiscImage.hpp>`) reads a disc's file system, XDVDFS, from an image: one of the game's volume alone, as extract-xiso makes them, or of the whole disc, as redump's are, with the video partition first. It reads the directories once as it opens the image, in a few milliseconds, and each read of a file is one read of the image where the file lies, so the title streams its films and sounds from it as from a folder. An embedder reads files from it too, such as the title's `default.xbe`, and asks which it has with `contains`, which reads none.
 
 The kernel is written once, over a small host backend per platform; see [CONVENTIONS.md](CONVENTIONS.md).
 

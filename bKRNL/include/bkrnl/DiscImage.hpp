@@ -36,6 +36,9 @@ namespace bkrnl
         // regard to case, as "default.xbe".
         BKRNL_API bjit::Result<std::vector<std::byte>> readFile(std::string_view path) const;
 
+        // Whether a file is at path, named as readFile names it; without reading it.
+        BKRNL_API bool contains(std::string_view path) const;
+
         // For the kernel.
         const xdvdfs::FileSystem& fileSystem() const noexcept
         {

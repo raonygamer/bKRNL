@@ -38,4 +38,10 @@ namespace bkrnl
         }
         return contents;
     }
+
+    bool DiscImage::contains(std::string_view path) const
+    {
+        const xdvdfs::Entry* const file = m_FileSystem->find(path);
+        return file && !file->Directory;
+    }
 }
