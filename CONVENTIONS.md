@@ -53,6 +53,10 @@ Model kernel structures the title reads with named types under `bkrnl::layout`, 
 
 bJIT is the only dependency, a git submodule under `vendor/` used when bKRNL builds on its own; an embedder that already has bJIT provides it instead. Do not edit it from this repository. Adding a dependency is an architectural decision that needs approval.
 
+## Building
+
+Compile with 80% of the machine's processor cores, rounded down and at least one, so that the rest of the machine stays responsive: for example `cmake --build <build directory> -j $(( $(nproc) * 4 / 5 ))`.
+
 ## Formatting
 
 Format project C and C++ sources with clang-format 23.1.5 and the repository's [.clang-format](.clang-format). Formatting is enforced:
