@@ -465,6 +465,7 @@ namespace bkrnl
         if (!write)
         {
             std::memset(bjit::toPointer<void>(buffer), 0, length);
+            bjit::TitleWrites::note(buffer, length);
             return { status::Success, length, offset + length };
         }
         if (offset == 0 && length >= 4 && bjit::load<std::uint32_t>(buffer) == s_FATXSignature)
@@ -509,14 +510,17 @@ namespace bkrnl
             }
             return { status::Success, static_cast<std::uint32_t>(*written), offset + *written };
         }
+        // The host's kernel writes title memory here, which only this reports.
         const auto read = host.read(offset, { bjit::toPointer<std::byte>(buffer), length });
         if (!read)
         {
             return { statusOf(read.error()), 0 };
         }
+        bjit::TitleWrites::note(buffer, static_cast<std::uint32_t>(*read));
         if (file.device().isRaw() && *read < length)
         {
             std::memset(bjit::toPointer<std::byte>(buffer) + *read, 0, length - *read);
+            bjit::TitleWrites::note(buffer + static_cast<bjit::Address>(*read), length - static_cast<std::uint32_t>(*read));
             return { status::Success, length, offset + length };
         }
         if (*read == 0 && length != 0)
@@ -790,6 +794,7 @@ namespace bkrnl
             bjit::store<std::uint32_t>(out + 4, s_MaximumNameLength);
             bjit::store<std::uint32_t>(out + 8, static_cast<std::uint32_t>(name.size()));
             std::memcpy(bjit::toPointer<char>(out + 12), name.data(), name.size());
+            bjit::TitleWrites::note(out + 12, static_cast<std::uint32_t>(name.size()));
             written = static_cast<std::uint32_t>(12 + name.size());
             return status::Success;
         }
@@ -860,6 +865,7 @@ namespace bkrnl
         const std::size_t room = length - sizeof(header);
         const std::size_t copied = std::min(room, entry.Name.size());
         std::memcpy(bjit::toPointer<char>(out + sizeof(header)), entry.Name.data(), copied);
+        bjit::TitleWrites::note(out + static_cast<bjit::Address>(sizeof(header)), static_cast<std::uint32_t>(copied));
         written = static_cast<std::uint32_t>(sizeof(header) + copied);
         if (copied < entry.Name.size())
         {
@@ -1119,6 +1125,7 @@ namespace bkrnl
                 return;
             }
             std::memcpy(bjit::toPointer<char>(string.Buffer), target.data(), target.size());
+            bjit::TitleWrites::note(string.Buffer, static_cast<std::uint32_t>(target.size()));
             string.Length = static_cast<std::uint16_t>(target.size());
             bjit::store(out, string);
             frame.returns(status::Success);

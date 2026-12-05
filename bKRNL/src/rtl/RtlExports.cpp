@@ -196,6 +196,7 @@ namespace bkrnl
             chars[i] = c < 0x100 ? static_cast<std::uint8_t>(c) : '?';
         }
         chars[length] = 0;
+        bjit::TitleWrites::note(to.Buffer, length + 1);
         to.Length = static_cast<std::uint16_t>(length);
         bjit::store(destination, to);
         return result;

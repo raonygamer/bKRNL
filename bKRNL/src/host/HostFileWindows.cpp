@@ -93,26 +93,6 @@ namespace bkrnl::host
             return overlapped;
         }
 
-        // Writes each page of buffer once, from user mode, with the value it holds: where a
-        // page is read-only for write tracking, the write faults, and the page becomes
-        // writable. The read about to fill buffer makes the values irrelevant.
-        void touchPages(std::span<std::byte> buffer) noexcept
-        {
-            constexpr std::size_t pageSize = 0x1000;
-            const auto start = reinterpret_cast<std::uintptr_t>(buffer.data());
-            for (std::uintptr_t page = start & ~(pageSize - 1); page < start + buffer.size(); page += pageSize)
-            {
-                // Only pages that can be written once made writable: others stay as they
-                // are, and the read fails again.
-                MEMORY_BASIC_INFORMATION information;
-                if (VirtualQuery(reinterpret_cast<void*>(page), &information, sizeof(information)) && information.State == MEM_COMMIT && information.Protect == PAGE_READONLY)
-                {
-                    auto* byte = reinterpret_cast<volatile std::byte*>(std::max(page, start));
-                    *byte = *byte;
-                }
-            }
-        }
-
         constexpr std::size_t s_MaxTransfer = std::numeric_limits<DWORD>::max();
         const std::intptr_t s_NoHandle = reinterpret_cast<std::intptr_t>(INVALID_HANDLE_VALUE);
     }
@@ -177,7 +157,6 @@ namespace bkrnl::host
     FileResult<std::size_t> File::read(std::uint64_t offset, std::span<std::byte> buffer) const
     {
         std::size_t done = 0;
-        bool retried = false;
         while (done < buffer.size())
         {
             OVERLAPPED overlapped = at(offset + done);
@@ -190,17 +169,8 @@ namespace bkrnl::host
                 {
                     break;
                 }
-                // Title memory whose writes bJIT tracks is read-only until written once,
-                // which the system's own writes do not do: written here, then read again.
-                if (error != ERROR_NOACCESS || retried)
-                {
-                    return std::unexpected(errorOf(error));
-                }
-                touchPages(rest);
-                retried = true;
-                continue;
+                return std::unexpected(errorOf(error));
             }
-            retried = false;
             if (count == 0)
             {
                 break;

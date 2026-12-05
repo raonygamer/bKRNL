@@ -138,6 +138,7 @@ namespace bkrnl
 
         const bjit::Address name = data.allocate(static_cast<std::uint32_t>(s_ImageFileName.size() + 1), 1);
         std::memcpy(bjit::toPointer<char>(name), s_ImageFileName.data(), s_ImageFileName.size());
+        bjit::TitleWrites::note(name, static_cast<std::uint32_t>(s_ImageFileName.size()));
         m_ImageFileName = data.allocate(sizeof(layout::ANSI_STRING), 4);
         bjit::store(m_ImageFileName, layout::ANSI_STRING{ static_cast<std::uint16_t>(s_ImageFileName.size()), static_cast<std::uint16_t>(s_ImageFileName.size() + 1), name });
 
@@ -185,6 +186,7 @@ namespace bkrnl
                 return status::BufferTooSmall;
             }
             std::memset(bjit::toPointer<void>(value), 0, setting::EEPROMSize);
+            bjit::TitleWrites::note(value, setting::EEPROMSize);
             bjit::store(value + setting::EEPROMGameRegion, setting::NorthAmerica);
             bjit::store(value + setting::EEPROMAVRegion, s_AVRefresh60Hz | s_AVStandardNTSCM);
             bjit::store(value + setting::EEPROMLanguage, setting::English);
@@ -353,6 +355,7 @@ namespace bkrnl
             if ((frame.argument(5) & 0xFF) == 0 && frame.argument(3) != 0)
             {
                 std::memset(bjit::toPointer<void>(frame.argument(3)), 0, frame.argument(4));
+                bjit::TitleWrites::note(frame.argument(3), frame.argument(4));
             }
         });
         // VOID HalRegisterShutdownNotification(PHAL_SHUTDOWN_REGISTRATION, BOOLEAN Register):
