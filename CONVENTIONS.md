@@ -27,6 +27,8 @@ The root `CMakeLists.txt` is the solution. `bKRNL/` is the library and `tests/` 
 
 Design around objects with clear responsibilities and ownership. Keep invariants, resource lifetimes and cleanup with the class that owns the state. Group related types in feature subfolders. Split independently changing responsibilities, such as objects, threads, memory, files and each group of exports, into separate files and feature subfolders.
 
+Name a class for its role. A class that owns or manages things of a kind is named for what it does with them, as `HookManager` or `BindingTable`, not as their plural (`Hooks`, `Bindings`). Plural names suit a bundle of values that together describe one thing, as `Settings`, `Statistics` or `TranslationOptions`.
+
 Name C++ files after the principal type or responsibility using PascalCase and the extensions `.hpp` and `.cpp`. For example, the handle table belongs in `bKRNL/src/objects/HandleTable.hpp` and `HandleTable.cpp`. Put declarations in the header and implementation in the source.
 
 Publish library headers under `<bkrnl/*.hpp>`, for example `<bkrnl/Kernel.hpp>`. Decorate exported symbols with `BKRNL_API`.
