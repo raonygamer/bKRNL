@@ -55,11 +55,11 @@ namespace bkrnl
     {
         if (address != 0)
         {
-            m_Log.print(LogCategory::Memory, "allocated {} KB of contiguous memory at 0x{:08X}", size / 1024, address);
+            m_Log.print(LogCategory::Memory, "contiguous alloc 0x{:08X}, {} KB", size / 1024, address);
         }
         else
         {
-            m_Log.print(LogCategory::Memory, "could not allocate {} KB of contiguous memory", size / 1024);
+            m_Log.print(LogCategory::Memory, "contiguous alloc failed, {} KB", size / 1024);
         }
     }
 
@@ -141,7 +141,7 @@ namespace bkrnl
         exports.bind(ordinal::MmFreeContiguousMemory, CallingConvention::Stdcall, 1, [this](CallFrame& frame)
         {
             m_Contiguous.free(frame.argument(0));
-            m_Log.print(LogCategory::Memory, "freed contiguous memory at 0x{:08X}", frame.argument(0));
+            m_Log.print(LogCategory::Memory, "contiguous free 0x{:08X}", frame.argument(0));
         });
         // PVOID MmClaimGpuInstanceMemory(SIZE_T NumberOfBytes, SIZE_T* NumberOfPaddingBytes)
         exports.bind(ordinal::MmClaimGpuInstanceMemory, CallingConvention::Stdcall, 2, [](CallFrame& frame)
@@ -255,11 +255,11 @@ namespace bkrnl
             {
                 bjit::store(baseOut, base);
                 bjit::store(sizeOut, size);
-                m_Log.print(LogCategory::Memory, "{} {} KB of virtual memory at 0x{:08X} · type 0x{:X}, protect 0x{:X}", (frame.argument(3) & memory::Commit) != 0 ? "committed" : "reserved", size / 1024, base, frame.argument(3), frame.argument(4));
+                m_Log.print(LogCategory::Memory, "virtual {} 0x{:08X}, {} KB, type 0x{:X}, protect 0x{:X}", (frame.argument(3) & memory::Commit) != 0 ? "commit" : "reserve", base, size / 1024, frame.argument(3), frame.argument(4));
             }
             else
             {
-                m_Log.print(LogCategory::Memory, "could not allocate {} KB of virtual memory at 0x{:08X} · status 0x{:08X}", size / 1024, base, result);
+                m_Log.print(LogCategory::Memory, "virtual alloc failed 0x{:08X}, {} KB, status 0x{:08X}", base, size / 1024, result);
             }
             frame.returns(result);
         });
@@ -275,7 +275,7 @@ namespace bkrnl
             {
                 bjit::store(baseOut, base);
                 bjit::store(sizeOut, size);
-                m_Log.print(LogCategory::Memory, "{} {} KB of virtual memory at 0x{:08X}", (frame.argument(2) & memory::Release) != 0 ? "released" : "decommitted", size / 1024, base);
+                m_Log.print(LogCategory::Memory, "virtual {} 0x{:08X}, {} KB", (frame.argument(2) & memory::Release) != 0 ? "release" : "decommit", base, size / 1024);
             }
             frame.returns(result);
         });

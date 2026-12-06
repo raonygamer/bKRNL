@@ -184,7 +184,7 @@ namespace bkrnl
         {
             bjit::store(idOut, (*thread)->uniqueID());
         }
-        m_Log.print(LogCategory::Threads, "started thread {} at 0x{:08X}{} · {} KB of stack", (*thread)->uniqueID(), startRoutine, suspended ? ", suspended" : "", parameters.StackSize / 1024);
+        m_Log.print(LogCategory::Threads, "started {} at 0x{:08X}{}, stack {} KB", (*thread)->uniqueID(), startRoutine, suspended ? ", suspended" : "", parameters.StackSize / 1024);
         frame.returns(status::Success);
     }
 
@@ -404,7 +404,7 @@ namespace bkrnl
         if (KernelThread* const thread = current())
         {
             thread->setExitStatus(status);
-            m_Log.print(LogCategory::Threads, "thread {} ended · status 0x{:08X}", thread->uniqueID(), status);
+            m_Log.print(LogCategory::Threads, "ended {}, status 0x{:08X}", thread->uniqueID(), status);
         }
         frame.exitThread();
     }
@@ -472,7 +472,7 @@ namespace bkrnl
         (*thread)->HostID = id;
         m_Running.emplace(id, *thread);
         m_ByETHREAD.emplace((*thread)->ethread(), thread->get());
-        m_Log.print(LogCategory::Threads, "attached thread {} for a host thread", (*thread)->uniqueID());
+        m_Log.print(LogCategory::Threads, "attached {} to host thread", (*thread)->uniqueID());
         return start;
     }
 
