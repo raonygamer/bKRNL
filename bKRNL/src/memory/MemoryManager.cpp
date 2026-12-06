@@ -55,7 +55,7 @@ namespace bkrnl
     {
         if (address != 0)
         {
-            m_Log.print(LogCategory::Memory, "contiguous alloc 0x{:08X}, {} KB", size / 1024, address);
+            m_Log.print(LogCategory::Memory, "contiguous alloc 0x{:08X}, {} KB", address, size / 1024);
         }
         else
         {
