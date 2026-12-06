@@ -19,7 +19,7 @@ bJIT translates and runs a title's code; bKRNL is the kernel that code calls. `b
 | `Log` | Receives the title's `DbgPrint` output and the kernel's diagnostics; standard error without one |
 | `LogCategories` | What `Log` receives: the title's debug output and the kernel's diagnostics by default, and on request the threads the title starts and ends, the memory it allocates and frees, the files it opens and the sections it loads, in builds with the `BKRNL_LOGGING` option, which only debug builds have by default |
 | `Widescreen` | The console setting titles read to choose their aspect ratio |
-| `Speakers` | The console's audio setting, stereo, mono or surround, which titles read to choose how they mix |
+| `Speakers` | The console's audio setting, stereo, mono or surround, which titles read to choose how they mix; `Kernel::setSpeakers` changes it later |
 
 `DiscImage` (`<bkrnl/DiscImage.hpp>`) reads a disc's file system, XDVDFS, from an image: one of the game's volume alone, as extract-xiso makes them, or of the whole disc, as redump's are, with the video partition first. It reads the directories once as it opens the image, in a few milliseconds, and each read of a file is one read of the image where the file lies, so the title streams its films and sounds from it as from a folder. An embedder reads files from it too, such as the title's `default.xbe`, and asks which it has with `contains`, which reads none.
 

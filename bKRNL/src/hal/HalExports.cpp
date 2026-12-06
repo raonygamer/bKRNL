@@ -158,12 +158,12 @@ namespace bkrnl
 
     std::uint32_t HalExports::videoFlags() const noexcept
     {
-        return s_AVFlagHDTV480p | (m_Settings.Widescreen ? s_AVFlagWidescreen : 0);
+        return s_AVFlagHDTV480p | (m_Widescreen ? s_AVFlagWidescreen : 0);
     }
 
     std::uint32_t HalExports::audioFlags() const noexcept
     {
-        switch (m_Settings.Speakers)
+        switch (m_Speakers.load(std::memory_order_relaxed))
         {
         case SpeakerLayout::Mono:
             return s_AudioMono;

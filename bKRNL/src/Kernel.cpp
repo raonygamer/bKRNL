@@ -235,6 +235,11 @@ namespace bkrnl
         m_State->Dispatch.setEvent(event);
     }
 
+    void Kernel::setSpeakers(SpeakerLayout speakers) noexcept
+    {
+        m_State->HAL.setSpeakers(speakers);
+    }
+
     Result<void> Kernel::start()
     {
         const bjit::XBEImage& image = *m_State->Recompiler.image();

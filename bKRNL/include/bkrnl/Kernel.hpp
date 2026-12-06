@@ -100,6 +100,10 @@ namespace bkrnl
         // interrupt, such as a display's vertical blank. Safe to call from any thread.
         BKRNL_API void setEventObject(bjit::Address event);
 
+        // Changes the console's audio setting, as its dashboard would: titles read it as
+        // they choose how to mix, most once as they start. Safe to call from any thread.
+        BKRNL_API void setSpeakers(SpeakerLayout speakers) noexcept;
+
     private:
         struct State;
 

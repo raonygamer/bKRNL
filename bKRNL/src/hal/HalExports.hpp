@@ -30,8 +30,14 @@ namespace bkrnl
             m_Recompiler(recompiler),
             m_Threads(threads),
             m_Log(log),
-            m_Settings(settings)
+            m_Widescreen(settings.Widescreen),
+            m_Speakers(settings.Speakers)
         {
+        }
+
+        void setSpeakers(SpeakerLayout speakers) noexcept
+        {
+            m_Speakers.store(speakers, std::memory_order_relaxed);
         }
 
         // Lays out the data exports in kernel data.
@@ -48,7 +54,8 @@ namespace bkrnl
         bjit::Recompiler& m_Recompiler;
         ThreadManager& m_Threads;
         const Log& m_Log;
-        SystemSettings m_Settings;
+        const bool m_Widescreen;
+        std::atomic<SpeakerLayout> m_Speakers;
         std::atomic<bjit::Address> m_SavedDataAddress = 0;
 
         bjit::Address m_HardwareInfo = 0;
