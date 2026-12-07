@@ -563,8 +563,15 @@ namespace bkrnl
             TransferResult result;
             {
                 std::scoped_lock lock(file->Mutex);
-                const std::int64_t start = appendToEnd ? 0 : usePosition ? file->position()
-                                                                         : offset;
+                std::int64_t start = offset;
+                if (appendToEnd)
+                {
+                    start = 0;
+                }
+                else if (usePosition)
+                {
+                    start = file->position();
+                }
                 result = transferNow(*file, write, static_cast<std::uint64_t>(start), buffer, length, appendToEnd);
                 if (result.Status == status::Success)
                 {

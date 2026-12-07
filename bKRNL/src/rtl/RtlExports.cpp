@@ -287,12 +287,11 @@ namespace bkrnl
             {
                 return c >= 'a' && c <= 'z' ? c - 32 : c;
             };
-            frame.returns(std::equal(a, a + first.Length, b, [&](unsigned char x, unsigned char y)
+            const bool equal = std::equal(a, a + first.Length, b, [&](unsigned char x, unsigned char y)
             {
                 return upper(x) == upper(y);
-            })
-                              ? 1
-                              : 0);
+            });
+            frame.returns(equal ? 1 : 0);
         });
         exports.bind(ordinal::RtlAnsiStringToUnicodeString, CallingConvention::Stdcall, 3, [this](CallFrame& frame)
         {
