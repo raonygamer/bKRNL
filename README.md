@@ -3,7 +3,7 @@
 The original Xbox kernel's exports, for titles that [bJIT](https://github.com/raonygamer/bJIT) runs. Generic to Xbox titles; developed around BLACK (2006) and its host, [bRunner](https://github.com/raonygamer/bRunner).
 
 > [!NOTE]
-> bKRNL is incomplete, and is not expected to become a complete Xbox kernel. It already does what it was built for: running BLACK under bRunner. It implements the exports that title needs, and further work is expected to focus mainly on performance rather than on coverage. Its API may change without notice. Builds are tested on Linux. Windows builds, cross-compiled with the `windows-cross` preset, pass the same unit tests under Wine, which serves only as a test harness; the game itself has not been run on Windows.
+> bKRNL is incomplete, and is not expected to become a complete Xbox kernel. It already does what it was built for: running BLACK under bRunner. It implements the exports that title needs, and further work is expected to focus mainly on performance rather than on coverage. Its API may change without notice. Builds are tested on Linux, on x86-64 and, built for Android, on AArch64. Windows builds, cross-compiled with the `windows-cross` preset, pass the same unit tests under Wine, which serves only as a test harness; the game itself has not been run on Windows.
 
 ## Target
 
@@ -62,6 +62,8 @@ cmake --preset linux-release
 cmake --build --preset linux-release
 ctest --preset linux-release
 ```
+
+For Android on AArch64, the `android-a64-debug` preset builds with the NDK that `ANDROID_NDK_HOME` names; the tests run from the build's `bin` folder through `adb shell`, from `/data/local/tmp` with the NDK's `libc++_shared.so` beside them and `LD_LIBRARY_PATH=.`.
 
 An embedder that already adds bJIT, before bKRNL, keeps its own: bKRNL links to the `bJIT::bJIT` target it finds.
 

@@ -1,8 +1,9 @@
 #pragma once
 
+#include <bjit/MoveOnlyFunction.hpp>
+
 #include <condition_variable>
 #include <deque>
-#include <functional>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -16,7 +17,7 @@ namespace bkrnl
     class IOQueue
     {
     public:
-        using Request = std::move_only_function<void()>;
+        using Request = bjit::MoveOnlyFunction<void()>;
 
         explicit IOQueue(unsigned workers);
         IOQueue(const IOQueue&) = delete;
