@@ -3,7 +3,7 @@
 The original Xbox kernel's exports, for titles that [bJIT](https://github.com/raonygamer/bJIT) runs. Generic to Xbox titles; developed around BLACK (2006) and its host, [bRunner](https://github.com/raonygamer/bRunner).
 
 > [!NOTE]
-> bKRNL is incomplete, and is not expected to become a complete Xbox kernel. It already does what it was built for: running BLACK under bRunner. It implements the exports that title needs, and further work is expected to focus mainly on performance rather than on coverage. Its API may change without notice. Builds are tested on Linux, on x86-64 and, built for Android, on AArch64. Windows builds, cross-compiled with the `windows-cross` preset, pass the same unit tests under Wine, which serves only as a test harness; the game itself has not been run on Windows.
+> bKRNL is incomplete, and is not expected to become a complete Xbox kernel. It already does what it was built for: running BLACK under bRunner. It implements the exports that title needs, and further work is expected to focus mainly on performance rather than on coverage. Its API may change without notice. Builds are tested on Linux, on x86-64 and, built for Android, on AArch64, where bKRNL also runs BLACK in bRunner's Android build. Windows builds, cross-compiled with the `windows-cross` preset, pass the same unit tests under Wine, which serves only as a test harness; the game itself has not been run on Windows.
 
 ## Target
 
