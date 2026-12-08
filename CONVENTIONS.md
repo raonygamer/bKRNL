@@ -34,6 +34,8 @@ Name a class for its role. A class that owns or manages things of a kind is name
 
 Name C++ files after the principal type or responsibility using PascalCase and the extensions `.hpp` and `.cpp`. For example, the handle table belongs in `bKRNL/src/objects/HandleTable.hpp` and `HandleTable.cpp`. Put declarations in the header and implementation in the source.
 
+Code written once for each architecture or platform goes in a subfolder named for it, under the feature's folder, with the same file names in each, never in a suffix: `bKRNL/src/host/posix/HostFile.cpp`, not `HostFilePOSIX.cpp`. Architectures are named `i386` (the title's), `amd64`, `aarch64` and `aarch32`; platforms `posix` and `windows`.
+
 Publish library headers under `<bkrnl/*.hpp>`, for example `<bkrnl/Kernel.hpp>`. Decorate exported symbols with `BKRNL_API`.
 
 ## Platforms

@@ -54,9 +54,9 @@ set(BKRNL_SOURCES
 
 # The host backend, one implementation per platform.
 if(WIN32)
-    list(APPEND BKRNL_SOURCES src/host/HostFileWindows.cpp src/host/ThreadNameWindows.cpp)
+    list(APPEND BKRNL_SOURCES src/host/windows/HostFile.cpp src/host/windows/ThreadName.cpp)
 else()
-    list(APPEND BKRNL_SOURCES src/host/HostFilePOSIX.cpp src/host/ThreadNamePOSIX.cpp)
+    list(APPEND BKRNL_SOURCES src/host/posix/HostFile.cpp src/host/posix/ThreadName.cpp)
 endif()
 
 # The static and shared libraries compile separately because their export decoration differs.
