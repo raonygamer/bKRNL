@@ -100,6 +100,11 @@ namespace bkrnl
         // interrupt, such as a display's vertical blank. Safe to call from any thread.
         BKRNL_API void setEventObject(bjit::Address event);
 
+        // Sends the lines of the categories given to the log, KernelOptions::Log, and no
+        // others, from now on; for categories not built in, see builtLogCategories. Safe to
+        // call from any thread.
+        BKRNL_API void setLogCategories(LogCategories categories) noexcept;
+
         // Changes the console's audio setting, as its dashboard would: titles read it as
         // they choose how to mix, most once as they start. Safe to call from any thread.
         BKRNL_API void setSpeakers(SpeakerLayout speakers) noexcept;

@@ -240,6 +240,11 @@ namespace bkrnl
         m_State->HAL.setSpeakers(speakers);
     }
 
+    void Kernel::setLogCategories(LogCategories categories) noexcept
+    {
+        m_State->Diagnostics.setCategories(categories);
+    }
+
     Result<void> Kernel::start()
     {
         const bjit::XBEImage& image = *m_State->Recompiler.image();
