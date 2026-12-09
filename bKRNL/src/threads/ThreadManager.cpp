@@ -388,8 +388,8 @@ namespace bkrnl
         {
             const std::array<std::uint32_t, 4> arguments = { dpc->DPC, dpc->Context, dpc->Argument1, dpc->Argument2 };
             raiseIRQL(thread, s_DispatchLevel);
-            const bjit::TitleCallResult result = frame.call(dpc->Routine, arguments);
-            if (result.Status != bjit::TitleCallStatus::Returned)
+            const bjit::GuestCallResult result = frame.call(dpc->Routine, arguments);
+            if (result.Status != bjit::GuestCallStatus::Returned)
             {
                 // The thread is ending; it releases the dispatch level as it does.
                 return;
@@ -465,7 +465,7 @@ namespace bkrnl
             const std::uint32_t data = tls->DataEnd - tls->DataStart;
             std::memcpy(bjit::toPointer<void>((*thread)->tlsData()), bjit::toPointer<const void>(tls->DataStart), data);
             std::memset(bjit::toPointer<void>((*thread)->tlsData() + data), 0, tls->ZeroFillSize);
-            bjit::TitleWrites::note((*thread)->tlsData(), data + tls->ZeroFillSize);
+            bjit::GuestWrites::note((*thread)->tlsData(), data + tls->ZeroFillSize);
         }
         const bjit::ThreadStart start = (*thread)->prepareCall(0, {}, s_ThreadReturnAddress);
         std::scoped_lock lock(m_Mutex);

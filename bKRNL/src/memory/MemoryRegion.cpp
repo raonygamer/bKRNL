@@ -18,7 +18,7 @@ namespace bkrnl
     {
         if (m_Reserved)
         {
-            static_cast<void>(m_Recompiler.releaseTitleMemory(m_Base));
+            static_cast<void>(m_Recompiler.releaseGuestMemory(m_Base));
         }
     }
 
@@ -26,13 +26,13 @@ namespace bkrnl
     {
         if (m_Mirror)
         {
-            if (m_Recompiler.reserveMirroredTitleMemoryAt(m_Base, m_Mirror, m_Size))
+            if (m_Recompiler.reserveMirroredGuestMemoryAt(m_Base, m_Mirror, m_Size))
             {
                 m_Reserved = m_Mirrored = true;
                 return {};
             }
         }
-        auto reserved = m_Recompiler.reserveTitleMemoryAt(m_Base, m_Size);
+        auto reserved = m_Recompiler.reserveGuestMemoryAt(m_Base, m_Size);
         if (!reserved)
         {
             return std::unexpected(std::move(reserved.error()));
@@ -53,7 +53,7 @@ namespace bkrnl
             address = m_Pages.allocate(pages, alignment, bounds);
         }
         // Committing is a system call, kept outside the lock.
-        if (!address || !m_Recompiler.commitTitleMemory(*address, pages * space::PageSize))
+        if (!address || !m_Recompiler.commitGuestMemory(*address, pages * space::PageSize))
         {
             if (address)
             {
@@ -69,7 +69,7 @@ namespace bkrnl
     void MemoryRegion::free(bjit::Address address, std::uint32_t pages)
     {
         // Decommitting discards the contents, so the next allocation starts zeroed.
-        static_cast<void>(m_Recompiler.decommitTitleMemory(address, pages * space::PageSize));
+        static_cast<void>(m_Recompiler.decommitGuestMemory(address, pages * space::PageSize));
         {
             std::scoped_lock lock(m_Mutex);
             m_Pages.free(address, pages);

@@ -174,9 +174,9 @@ namespace bkrnl
             const UserAPC apc = waiter.APCs.front();
             waiter.APCs.pop_front();
             lock.unlock();
-            const bjit::TitleCallResult result = frame.call(apc.Routine, apc.Arguments);
+            const bjit::GuestCallResult result = frame.call(apc.Routine, apc.Arguments);
             lock.lock();
-            if (result.Status != bjit::TitleCallStatus::Returned)
+            if (result.Status != bjit::GuestCallStatus::Returned)
             {
                 break;
             }

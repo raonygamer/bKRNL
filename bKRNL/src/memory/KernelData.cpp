@@ -16,24 +16,24 @@ namespace bkrnl
     {
         if (m_Reserved)
         {
-            static_cast<void>(m_Recompiler.releaseTitleMemory(space::PhysicalBase));
+            static_cast<void>(m_Recompiler.releaseGuestMemory(space::PhysicalBase));
         }
     }
 
     bjit::Result<void> KernelData::reserve()
     {
-        auto reserved = m_Recompiler.reserveMirroredTitleMemoryAt(space::PhysicalBase, space::WriteCombinedBase, space::KernelDataSize);
+        auto reserved = m_Recompiler.reserveMirroredGuestMemoryAt(space::PhysicalBase, space::WriteCombinedBase, space::KernelDataSize);
         m_Mirrored = reserved.has_value();
         if (!reserved)
         {
-            reserved = m_Recompiler.reserveTitleMemoryAt(space::PhysicalBase, space::KernelDataSize);
+            reserved = m_Recompiler.reserveGuestMemoryAt(space::PhysicalBase, space::KernelDataSize);
         }
         if (!reserved)
         {
             return std::unexpected(std::move(reserved.error()));
         }
         m_Reserved = true;
-        if (auto committed = m_Recompiler.commitTitleMemory(space::PhysicalBase + s_FirstOffset, space::KernelDataSize - s_FirstOffset); !committed)
+        if (auto committed = m_Recompiler.commitGuestMemory(space::PhysicalBase + s_FirstOffset, space::KernelDataSize - s_FirstOffset); !committed)
         {
             return committed;
         }

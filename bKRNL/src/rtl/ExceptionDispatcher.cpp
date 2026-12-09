@@ -145,8 +145,8 @@ namespace bkrnl
             const bjit::Address dispatcherContext = scratch + static_cast<bjit::Address>(offsetof(Scratch, DispatcherContext));
             bjit::store<bjit::Address>(dispatcherContext, 0);
             const std::array<std::uint32_t, s_StackArguments> arguments = { record, registration, contextAddress, dispatcherContext };
-            const bjit::TitleCallResult result = frame.call(entry.Handler, arguments);
-            if (result.Status != bjit::TitleCallStatus::Returned)
+            const bjit::GuestCallResult result = frame.call(entry.Handler, arguments);
+            if (result.Status != bjit::GuestCallStatus::Returned)
             {
                 return;
             }
@@ -216,8 +216,8 @@ namespace bkrnl
             const bjit::Address dispatcherContext = scratch + static_cast<bjit::Address>(offsetof(Scratch, DispatcherContext));
             bjit::store<bjit::Address>(dispatcherContext, 0);
             const std::array<std::uint32_t, s_StackArguments> arguments = { record, registration, contextAddress, dispatcherContext };
-            const bjit::TitleCallResult result = frame.call(entry.Handler, arguments);
-            if (result.Status != bjit::TitleCallStatus::Returned)
+            const bjit::GuestCallResult result = frame.call(entry.Handler, arguments);
+            if (result.Status != bjit::GuestCallStatus::Returned)
             {
                 return;
             }

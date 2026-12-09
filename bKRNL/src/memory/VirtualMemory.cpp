@@ -33,7 +33,7 @@ namespace bkrnl
         {
             if (region.Type != memory::Image)
             {
-                static_cast<void>(m_Recompiler.releaseTitleMemory(base));
+                static_cast<void>(m_Recompiler.releaseGuestMemory(base));
             }
         }
     }
@@ -74,7 +74,7 @@ namespace bkrnl
             {
                 return status::ConflictingAddresses;
             }
-            if (!m_Recompiler.reserveTitleMemoryAt(start, pages * space::PageSize))
+            if (!m_Recompiler.reserveGuestMemoryAt(start, pages * space::PageSize))
             {
                 m_Space.free(start, pages);
                 return status::ConflictingAddresses;
@@ -90,7 +90,7 @@ namespace bkrnl
                 {
                     return status::NoMemory;
                 }
-                auto reserved = m_Recompiler.reserveTitleMemoryAt(*candidate, pages * space::PageSize);
+                auto reserved = m_Recompiler.reserveGuestMemoryAt(*candidate, pages * space::PageSize);
                 if (reserved)
                 {
                     base = *candidate;
@@ -117,7 +117,7 @@ namespace bkrnl
             return status::NoMemory;
         }
         // Committing committed pages keeps their contents, so the range commits in one call.
-        if (!m_Recompiler.commitTitleMemory(regionBase + firstPage * space::PageSize, count * space::PageSize))
+        if (!m_Recompiler.commitGuestMemory(regionBase + firstPage * space::PageSize, count * space::PageSize))
         {
             m_Physical.release(newPages);
             return status::NoMemory;
@@ -130,7 +130,7 @@ namespace bkrnl
     {
         const auto first = region.Pages.begin() + firstPage;
         const auto committed = static_cast<std::uint32_t>(count - std::count(first, first + count, 0u));
-        static_cast<void>(m_Recompiler.decommitTitleMemory(regionBase + firstPage * space::PageSize, count * space::PageSize));
+        static_cast<void>(m_Recompiler.decommitGuestMemory(regionBase + firstPage * space::PageSize, count * space::PageSize));
         std::fill(first, first + count, 0u);
         m_Physical.release(committed);
     }
@@ -172,7 +172,7 @@ namespace bkrnl
                 Region& region = m_Regions.at(reserved);
                 if (const std::uint32_t result = commit(reserved, region, 0, pages, protect); result != status::Success)
                 {
-                    static_cast<void>(m_Recompiler.releaseTitleMemory(reserved));
+                    static_cast<void>(m_Recompiler.releaseGuestMemory(reserved));
                     m_Space.free(reserved, pages);
                     m_Regions.erase(reserved);
                     return result;
@@ -229,7 +229,7 @@ namespace bkrnl
                 return status::UnableToFreeVM;
             }
             const auto committed = static_cast<std::uint32_t>(regionPages - std::count(region->second.Pages.begin(), region->second.Pages.end(), 0u));
-            static_cast<void>(m_Recompiler.releaseTitleMemory(region->first));
+            static_cast<void>(m_Recompiler.releaseGuestMemory(region->first));
             m_Space.free(region->first, regionPages);
             m_Physical.release(committed);
             m_Regions.erase(region);

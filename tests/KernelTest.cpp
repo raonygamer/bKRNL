@@ -118,16 +118,16 @@ namespace bkrnl::tests
                 return;
             }
             const auto first = recompiler.call(TitleImage::TextAddress + 1, {});
-            BKRNL_CHECK(first.Status == bjit::TitleCallStatus::Returned && first.EAX >= 0x80000000);
+            BKRNL_CHECK(first.Status == bjit::GuestCallStatus::Returned && first.EAX >= 0x80000000);
             // The same thread keeps its ETHREAD; another host thread gets its own.
             const auto again = recompiler.call(TitleImage::TextAddress + 1, {});
-            BKRNL_CHECK(again.Status == bjit::TitleCallStatus::Returned && again.EAX == first.EAX);
-            bjit::TitleCallResult other{};
+            BKRNL_CHECK(again.Status == bjit::GuestCallStatus::Returned && again.EAX == first.EAX);
+            bjit::GuestCallResult other{};
             std::thread([&]
             {
                 other = recompiler.call(TitleImage::TextAddress + 1, {});
             }).join();
-            BKRNL_CHECK(other.Status == bjit::TitleCallStatus::Returned && other.EAX >= 0x80000000 && other.EAX != first.EAX);
+            BKRNL_CHECK(other.Status == bjit::GuestCallStatus::Returned && other.EAX >= 0x80000000 && other.EAX != first.EAX);
         });
 
         // Assembled from titles/Exceptions.s: raises an exception through two handlers, the
@@ -226,13 +226,13 @@ namespace bkrnl::tests
             // Where the read lands in memory whose writes are tracked, the kernel reports it.
             // The image's own memory is not reserved through bJIT, so it is not tracked.
             const bjit::Address markerPage = s_Markers & ~0xFFFu;
-            const bool tracked = recompiler.trackTitleWrites(markerPage, 0x1000).has_value();
+            const bool tracked = recompiler.trackGuestWrites(markerPage, 0x1000).has_value();
             const auto stop = run(recompiler, KernelOptions{ .DiscRoot = {}, .StorageRoot = storage, .Log = {}, .Widescreen = true });
             BKRNL_CHECK(stop && stop->Reason == bjit::StopReason::ThreadExit);
             if (tracked)
             {
                 std::vector<bjit::AddressRange> written;
-                BKRNL_CHECK(recompiler.takeTitleWrites(markerPage, 0x1000, written));
+                BKRNL_CHECK(recompiler.takeGuestWrites(markerPage, 0x1000, written));
                 BKRNL_CHECK(!written.empty());
             }
             BKRNL_CHECK(marker(0) == 0);
