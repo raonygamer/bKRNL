@@ -85,6 +85,11 @@ function(bkrnl_configure_library target bjit_target)
         target_compile_options(${target} PRIVATE /W4 /permissive-)
     else()
         target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+        # The kernel's code leaves the x87 alone (see ExportTable.cpp): GCC computes some
+        # float and double functions there unless told not to.
+        if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$" AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+            target_compile_options(${target} PRIVATE -mno-fancy-math-387)
+        endif()
     endif()
 endfunction()
 
@@ -112,4 +117,11 @@ if(BKRNL_BUILD_SHARED)
     if(UNIX AND NOT APPLE)
         target_link_options(bKRNLShared PRIVATE "LINKER:--no-undefined")
     endif()
+endif()
+
+# Its functions are declared to leave the x87 alone: see ExportTable.cpp.
+if(BKRNL_BUILD_SHARED)
+    bjit_check_x87(bKRNLShared)
+else()
+    bjit_check_x87(bKRNL)
 endif()
