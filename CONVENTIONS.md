@@ -28,6 +28,8 @@ Use lowercase `snake_case` for project-defined JSON property names, including ac
 
 The root `CMakeLists.txt` is the solution. `bKRNL/` is the library and `tests/` its tests. Shared CMake modules and toolchains live in `cmake/`, third-party submodules in `vendor/`, scripts in `tools/`.
 
+Executables follow the platform: lowercase words joined by hyphens on Linux, as `bkrnl-tests`, and the project's casing on Windows, as `bKRNLTests.exe`. Libraries keep the project's casing on every platform: `libbKRNL.so`, `bKRNL.dll`.
+
 Design around objects with clear responsibilities and ownership. Keep invariants, resource lifetimes and cleanup with the class that owns the state. Group related types in feature subfolders. Split independently changing responsibilities, such as objects, threads, memory, files and each group of exports, into separate files and feature subfolders.
 
 Name a class for its role. A class that owns or manages things of a kind is named for what it does with them, as `HookManager` or `BindingTable`, not as their plural (`Hooks`, `Bindings`). Plural names suit a bundle of values that together describe one thing, as `Settings`, `Statistics` or `TranslationOptions`.
