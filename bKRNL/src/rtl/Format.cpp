@@ -19,11 +19,11 @@ namespace bkrnl
             LongLong
         };
 
-        void appendWide(std::string& out, bjit::Address text, std::size_t limit)
+        void appendWide(std::string& out, bjit::guest::Address text, std::size_t limit)
         {
             for (std::size_t i = 0; i < limit; i++)
             {
-                const auto c = bjit::load<std::uint16_t>(text + static_cast<bjit::Address>(i * 2));
+                const auto c = bjit::guest::Load<std::uint16_t>(text + static_cast<bjit::guest::Address>(i * 2));
                 if (c == 0)
                 {
                     break;
@@ -71,10 +71,10 @@ namespace bkrnl
         }
     }
 
-    std::string formatTitleString(bjit::Address format, FormatArguments& arguments)
+    std::string formatTitleString(bjit::guest::Address format, FormatArguments& arguments)
     {
         std::string out;
-        const char* const text = bjit::toPointer<const char>(format);
+        const char* const text = bjit::guest::ToPointer<const char>(format);
         const std::size_t size = std::strlen(text);
         std::size_t i = 0;
         while (i < size)
@@ -201,7 +201,7 @@ namespace bkrnl
             }
             case 's':
             case 'S': {
-                const bjit::Address string = arguments.next();
+                const bjit::guest::Address string = arguments.next();
                 std::string value;
                 if (string == 0)
                 {
@@ -213,14 +213,14 @@ namespace bkrnl
                 }
                 else
                 {
-                    const char* const chars = bjit::toPointer<const char>(string);
+                    const char* const chars = bjit::guest::ToPointer<const char>(string);
                     value.assign(chars, strnlen(chars, limit));
                 }
                 appendPadded(out, value, width, left);
                 break;
             }
             case 'Z': {
-                const bjit::Address string = arguments.next();
+                const bjit::guest::Address string = arguments.next();
                 appendPadded(out, string == 0 ? "(null)" : readANSIString(string), width, left);
                 break;
             }

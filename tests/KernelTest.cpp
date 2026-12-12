@@ -1,7 +1,7 @@
 #include "Check.hpp"
 #include "TitleImage.hpp"
 
-#include <bjit/Recompiler.hpp>
+#include <bjit/guest/Machine.hpp>
 #include <bkrnl/Kernel.hpp>
 
 #include <array>
@@ -16,10 +16,10 @@ namespace bkrnl::tests
 {
     namespace
     {
-        constexpr bjit::Address s_Markers = TitleImage::DataAddress + 0x100;
+        constexpr bjit::guest::Address s_Markers = TitleImage::DataAddress + 0x100;
 
         // Runs a title on the kernel until it stops, then returns how it stopped.
-        std::optional<bjit::StopInfo> run(bjit::Recompiler& recompiler, KernelOptions options = {})
+        std::optional<bjit::guest::StopInfo> run(bjit::guest::Machine& recompiler, KernelOptions options = {})
         {
             options.Log = [](LogCategory, std::string_view)
             {
@@ -30,13 +30,13 @@ namespace bkrnl::tests
             {
                 return std::nullopt;
             }
-            auto stop = recompiler.waitForStop();
+            auto stop = recompiler.WaitForStop();
             return stop ? std::optional(*stop) : std::nullopt;
         }
 
         std::uint32_t marker(std::uint32_t index)
         {
-            return bjit::load<std::uint32_t>(s_Markers + index * 4);
+            return bjit::guest::Load<std::uint32_t>(s_Markers + index * 4);
         }
 
         const TestCase s_Names("Export names come from the kernel's ordinal table", []
@@ -49,7 +49,7 @@ namespace bkrnl::tests
 
         const TestCase s_NeedsImage("Attaching needs a loaded image", []
         {
-            bjit::Recompiler recompiler;
+            bjit::guest::Machine recompiler;
             auto kernel = Kernel::attach(recompiler);
             BKRNL_CHECK(!kernel && kernel.error().Code == bjit::ErrorCode::NotLoaded);
         });
@@ -57,8 +57,8 @@ namespace bkrnl::tests
         const TestCase s_EmbedderMemory("The embedder takes title memory from the kernel", []
         {
             constexpr std::uint8_t code[] = { 0xC3 }; // ret
-            bjit::Recompiler recompiler;
-            BKRNL_CHECK(recompiler.loadXBE(bjit::XBEImage::parse(TitleImage::build(code, {})).value()));
+            bjit::guest::Machine recompiler;
+            BKRNL_CHECK(recompiler.LoadXBE(bjit::xbe::File::Parse(TitleImage::build(code, {})).value()));
             auto kernel = Kernel::attach(recompiler, { .Log = [](LogCategory, std::string_view)
             {
             } });
@@ -67,23 +67,23 @@ namespace bkrnl::tests
             {
                 return;
             }
-            const bjit::Address contiguous = kernel->allocateContiguous(0x5000, 0x10000);
+            const bjit::guest::Address contiguous = kernel->allocateContiguous(0x5000, 0x10000);
             BKRNL_CHECK(contiguous >= 0x80000000 && contiguous % 0x10000 == 0);
-            bjit::store<std::uint32_t>(contiguous + 0x4FFC, 0x12345678);
-            BKRNL_CHECK(bjit::load<std::uint32_t>(contiguous + 0x4FFC) == 0x12345678);
+            bjit::guest::Store<std::uint32_t>(contiguous + 0x4FFC, 0x12345678);
+            BKRNL_CHECK(bjit::guest::Load<std::uint32_t>(contiguous + 0x4FFC) == 0x12345678);
             // The same memory, write-combined, as the Direct3D library locks it.
-            const bjit::Address writeCombined = contiguous - 0x80000000 + 0xF0000000;
-            BKRNL_CHECK(bjit::load<std::uint32_t>(writeCombined + 0x4FFC) == 0x12345678);
-            bjit::store<std::uint32_t>(writeCombined + 0x10, 0xABCD);
-            BKRNL_CHECK(bjit::load<std::uint32_t>(contiguous + 0x10) == 0xABCD);
+            const bjit::guest::Address writeCombined = contiguous - 0x80000000 + 0xF0000000;
+            BKRNL_CHECK(bjit::guest::Load<std::uint32_t>(writeCombined + 0x4FFC) == 0x12345678);
+            bjit::guest::Store<std::uint32_t>(writeCombined + 0x10, 0xABCD);
+            BKRNL_CHECK(bjit::guest::Load<std::uint32_t>(contiguous + 0x10) == 0xABCD);
             BKRNL_CHECK(kernel->allocateContiguous(0x1000, 0x3000) == 0);
             kernel->freeContiguous(contiguous);
             BKRNL_CHECK(kernel->allocateContiguous(0x5000, 0x10000) == contiguous);
-            BKRNL_CHECK(bjit::load<std::uint32_t>(writeCombined + 0x10) == 0);
+            BKRNL_CHECK(bjit::guest::Load<std::uint32_t>(writeCombined + 0x10) == 0);
 
-            const bjit::Address header = kernel->allocatePool(0x18);
+            const bjit::guest::Address header = kernel->allocatePool(0x18);
             BKRNL_CHECK(header != 0);
-            bjit::store<std::uint32_t>(header + 0x14, 1);
+            bjit::guest::Store<std::uint32_t>(header + 0x14, 1);
             kernel->freePool(header);
 
             BKRNL_CHECK(!kernel->setEvent(0));
@@ -91,14 +91,14 @@ namespace bkrnl::tests
 
             // An event laid out inline, as a library does: a notification event, not
             // signalled, with an empty wait list.
-            const bjit::Address event = kernel->allocatePool(0x10);
+            const bjit::guest::Address event = kernel->allocatePool(0x10);
             BKRNL_CHECK(event != 0);
-            bjit::store<std::uint32_t>(event, 0x00040000);
-            bjit::store<std::uint32_t>(event + 4, 0);
-            bjit::store<std::uint32_t>(event + 8, event + 8);
-            bjit::store<std::uint32_t>(event + 12, event + 8);
+            bjit::guest::Store<std::uint32_t>(event, 0x00040000);
+            bjit::guest::Store<std::uint32_t>(event + 4, 0);
+            bjit::guest::Store<std::uint32_t>(event + 8, event + 8);
+            bjit::guest::Store<std::uint32_t>(event + 12, event + 8);
             kernel->setEventObject(event);
-            BKRNL_CHECK(bjit::load<std::int32_t>(event + 4) == 1);
+            BKRNL_CHECK(bjit::guest::Load<std::int32_t>(event + 4) == 1);
             kernel->freePool(event);
         });
 
@@ -107,8 +107,8 @@ namespace bkrnl::tests
             // The entry point returns at once; at +1: mov eax, fs:[0x28], the current
             // ETHREAD; ret.
             constexpr std::uint8_t code[] = { 0xC3, 0x64, 0xA1, 0x28, 0x00, 0x00, 0x00, 0xC3 };
-            bjit::Recompiler recompiler;
-            BKRNL_CHECK(recompiler.loadXBE(bjit::XBEImage::parse(TitleImage::build(code, {})).value()));
+            bjit::guest::Machine recompiler;
+            BKRNL_CHECK(recompiler.LoadXBE(bjit::xbe::File::Parse(TitleImage::build(code, {})).value()));
             auto kernel = Kernel::attach(recompiler, { .Log = [](LogCategory, std::string_view)
             {
             } });
@@ -117,17 +117,17 @@ namespace bkrnl::tests
             {
                 return;
             }
-            const auto first = recompiler.call(TitleImage::TextAddress + 1, {});
-            BKRNL_CHECK(first.Status == bjit::GuestCallStatus::Returned && first.EAX >= 0x80000000);
+            const auto first = recompiler.Call(TitleImage::TextAddress + 1, {});
+            BKRNL_CHECK(first.Status == bjit::guest::CallStatus::Returned && first.EAX >= 0x80000000);
             // The same thread keeps its ETHREAD; another host thread gets its own.
-            const auto again = recompiler.call(TitleImage::TextAddress + 1, {});
-            BKRNL_CHECK(again.Status == bjit::GuestCallStatus::Returned && again.EAX == first.EAX);
-            bjit::GuestCallResult other{};
+            const auto again = recompiler.Call(TitleImage::TextAddress + 1, {});
+            BKRNL_CHECK(again.Status == bjit::guest::CallStatus::Returned && again.EAX == first.EAX);
+            bjit::guest::CallResult other{};
             std::thread([&]
             {
-                other = recompiler.call(TitleImage::TextAddress + 1, {});
+                other = recompiler.Call(TitleImage::TextAddress + 1, {});
             }).join();
-            BKRNL_CHECK(other.Status == bjit::GuestCallStatus::Returned && other.EAX >= 0x80000000 && other.EAX != first.EAX);
+            BKRNL_CHECK(other.Status == bjit::guest::CallStatus::Returned && other.EAX >= 0x80000000 && other.EAX != first.EAX);
         });
 
         // Assembled from titles/Exceptions.s: raises an exception through two handlers, the
@@ -156,10 +156,10 @@ namespace bkrnl::tests
 
         const TestCase s_Exceptions("An exception reaches its handler, which unwinds the frames above it", []
         {
-            bjit::Recompiler recompiler;
-            BKRNL_CHECK(recompiler.loadXBE(bjit::XBEImage::parse(TitleImage::build(s_ExceptionsCode, { 302, 312, 258 })).value()));
+            bjit::guest::Machine recompiler;
+            BKRNL_CHECK(recompiler.LoadXBE(bjit::xbe::File::Parse(TitleImage::build(s_ExceptionsCode, { 302, 312, 258 })).value()));
             const auto stop = run(recompiler);
-            BKRNL_CHECK(stop && stop->Reason == bjit::StopReason::ThreadExit);
+            BKRNL_CHECK(stop && stop->Reason == bjit::guest::StopReason::ThreadExit);
             // The inner handler saw the unwind, the outer one the exception, and the chain
             // ended empty.
             BKRNL_CHECK(marker(0) == 3);
@@ -199,11 +199,11 @@ namespace bkrnl::tests
                 std::memcpy(data.data() + offset, &value, 4);
             };
             put32(attributes, 0);
-            put32(attributes + 4, TitleImage::DataAddress + static_cast<bjit::Address>(string));
+            put32(attributes + 4, TitleImage::DataAddress + static_cast<bjit::guest::Address>(string));
             put32(attributes + 8, 0x40);
             const std::uint16_t lengths[2] = { static_cast<std::uint16_t>(name.size()), static_cast<std::uint16_t>(name.size() + 1) };
             std::memcpy(data.data() + string, lengths, 4);
-            put32(string + 4, TitleImage::DataAddress + static_cast<bjit::Address>(text));
+            put32(string + 4, TitleImage::DataAddress + static_cast<bjit::guest::Address>(text));
             std::memcpy(data.data() + text, name.data(), name.size());
         }
 
@@ -221,25 +221,25 @@ namespace bkrnl::tests
             putName(data, 0x40, 0x80, 0x90, "\\Device\\Harddisk0\\Partition1\\Slot.BIN");
             putName(data, 0x50, 0x88, 0xC0, "\\device\\harddisk0\\partition1\\slot.bin");
             std::memcpy(data.data() + 0x70, "XBOX", 4);
-            bjit::Recompiler recompiler;
-            BKRNL_CHECK(recompiler.loadXBE(bjit::XBEImage::parse(TitleImage::build(s_FilesCode, { 190, 236, 219, 187, 258 }, data)).value()));
+            bjit::guest::Machine recompiler;
+            BKRNL_CHECK(recompiler.LoadXBE(bjit::xbe::File::Parse(TitleImage::build(s_FilesCode, { 190, 236, 219, 187, 258 }, data)).value()));
             // Where the read lands in memory whose writes are tracked, the kernel reports it.
             // The image's own memory is not reserved through bJIT, so it is not tracked.
-            const bjit::Address markerPage = s_Markers & ~0xFFFu;
-            const bool tracked = recompiler.trackGuestWrites(markerPage, 0x1000).has_value();
+            const bjit::guest::Address markerPage = s_Markers & ~0xFFFu;
+            const bool tracked = recompiler.TrackWrites(markerPage, 0x1000).has_value();
             const auto stop = run(recompiler, KernelOptions{ .DiscRoot = {}, .StorageRoot = storage, .Log = {}, .Widescreen = true });
-            BKRNL_CHECK(stop && stop->Reason == bjit::StopReason::ThreadExit);
+            BKRNL_CHECK(stop && stop->Reason == bjit::guest::StopReason::ThreadExit);
             if (tracked)
             {
-                std::vector<bjit::AddressRange> written;
-                BKRNL_CHECK(recompiler.takeGuestWrites(markerPage, 0x1000, written));
+                std::vector<bjit::guest::AddressRange> written;
+                BKRNL_CHECK(recompiler.TakeWrites(markerPage, 0x1000, written));
                 BKRNL_CHECK(!written.empty());
             }
             BKRNL_CHECK(marker(0) == 0);
             BKRNL_CHECK(marker(1) == 0);
             BKRNL_CHECK(marker(2) == 0);
             BKRNL_CHECK(marker(3) == 0);
-            BKRNL_CHECK(std::memcmp(bjit::toPointer<const void>(s_Markers + 0x10), "XBOX", 4) == 0);
+            BKRNL_CHECK(std::memcmp(bjit::guest::ToPointer<const void>(s_Markers + 0x10), "XBOX", 4) == 0);
             BKRNL_CHECK(marker(6) == 4);
             {
                 // Closed before the storage goes: Windows deletes no file that is open.

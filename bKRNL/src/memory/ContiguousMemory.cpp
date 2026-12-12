@@ -6,7 +6,7 @@
 
 namespace bkrnl
 {
-    bjit::Address ContiguousMemory::allocate(std::uint32_t size, std::uint32_t lowestPhysical, std::uint32_t highestPhysical, std::uint32_t alignment, std::uint32_t protect)
+    bjit::guest::Address ContiguousMemory::allocate(std::uint32_t size, std::uint32_t lowestPhysical, std::uint32_t highestPhysical, std::uint32_t alignment, std::uint32_t protect)
     {
         if (size == 0 || lowestPhysical > highestPhysical || lowestPhysical >= space::PhysicalSize)
         {
@@ -24,7 +24,7 @@ namespace bkrnl
         return *address;
     }
 
-    bool ContiguousMemory::free(bjit::Address address)
+    bool ContiguousMemory::free(bjit::guest::Address address)
     {
         std::uint32_t pages;
         {
@@ -41,7 +41,7 @@ namespace bkrnl
         return true;
     }
 
-    bool ContiguousMemory::query(bjit::Address address, std::uint32_t& size, std::uint32_t& protect) const
+    bool ContiguousMemory::query(bjit::guest::Address address, std::uint32_t& size, std::uint32_t& protect) const
     {
         std::scoped_lock lock(m_Mutex);
         const auto it = m_Allocations.find(address);
@@ -54,7 +54,7 @@ namespace bkrnl
         return true;
     }
 
-    ContiguousMemory::Allocation* ContiguousMemory::containing(bjit::Address address)
+    ContiguousMemory::Allocation* ContiguousMemory::containing(bjit::guest::Address address)
     {
         auto it = m_Allocations.upper_bound(address);
         if (it == m_Allocations.begin())
@@ -65,12 +65,12 @@ namespace bkrnl
         return address - it->first < it->second.Pages * space::PageSize ? &it->second : nullptr;
     }
 
-    const ContiguousMemory::Allocation* ContiguousMemory::containing(bjit::Address address) const
+    const ContiguousMemory::Allocation* ContiguousMemory::containing(bjit::guest::Address address) const
     {
         return const_cast<ContiguousMemory*>(this)->containing(address);
     }
 
-    bool ContiguousMemory::setProtect(bjit::Address address, std::uint32_t protect)
+    bool ContiguousMemory::setProtect(bjit::guest::Address address, std::uint32_t protect)
     {
         std::scoped_lock lock(m_Mutex);
         Allocation* allocation = containing(address);
@@ -82,7 +82,7 @@ namespace bkrnl
         return true;
     }
 
-    std::uint32_t ContiguousMemory::protectAt(bjit::Address address) const
+    std::uint32_t ContiguousMemory::protectAt(bjit::guest::Address address) const
     {
         std::scoped_lock lock(m_Mutex);
         const Allocation* allocation = containing(address);

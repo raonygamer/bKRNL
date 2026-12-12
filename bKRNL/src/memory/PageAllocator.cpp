@@ -6,7 +6,7 @@
 
 namespace bkrnl
 {
-    PageAllocator::PageAllocator(bjit::Address base, std::uint32_t pageCount) :
+    PageAllocator::PageAllocator(bjit::guest::Address base, std::uint32_t pageCount) :
         m_Base(base),
         m_PageCount(pageCount)
     {
@@ -16,7 +16,7 @@ namespace bkrnl
         }
     }
 
-    std::optional<bjit::Address> PageAllocator::allocate(std::uint32_t pages, std::uint32_t alignment, PageRange bounds, bool topDown)
+    std::optional<bjit::guest::Address> PageAllocator::allocate(std::uint32_t pages, std::uint32_t alignment, PageRange bounds, bool topDown)
     {
         if (pages == 0 || bounds.High < m_Base)
         {
@@ -32,7 +32,7 @@ namespace bkrnl
         }
         // Alignment is of addresses, so it accounts for the base's own alignment.
         const std::uint64_t basePage = m_Base / space::PageSize;
-        const auto take = [&](std::uint64_t first) -> bjit::Address
+        const auto take = [&](std::uint64_t first) -> bjit::guest::Address
         {
             auto run = std::prev(m_Free.upper_bound(static_cast<std::uint32_t>(first)));
             const std::uint32_t runFirst = run->first;
@@ -47,7 +47,7 @@ namespace bkrnl
             {
                 m_Free.emplace(static_cast<std::uint32_t>(end), static_cast<std::uint32_t>(runFirst + runCount - end));
             }
-            return m_Base + static_cast<bjit::Address>(first * space::PageSize);
+            return m_Base + static_cast<bjit::guest::Address>(first * space::PageSize);
         };
 
         if (!topDown)
@@ -90,7 +90,7 @@ namespace bkrnl
         return std::nullopt;
     }
 
-    bool PageAllocator::allocateAt(bjit::Address address, std::uint32_t pages)
+    bool PageAllocator::allocateAt(bjit::guest::Address address, std::uint32_t pages)
     {
         if (address < m_Base || (address - m_Base) % space::PageSize != 0 || pages == 0)
         {
@@ -122,7 +122,7 @@ namespace bkrnl
         return true;
     }
 
-    void PageAllocator::free(bjit::Address address, std::uint32_t pages)
+    void PageAllocator::free(bjit::guest::Address address, std::uint32_t pages)
     {
         if (pages == 0)
         {
@@ -149,7 +149,7 @@ namespace bkrnl
         m_Free.emplace(first, count);
     }
 
-    std::uint32_t PageAllocator::freePagesAt(bjit::Address address) const
+    std::uint32_t PageAllocator::freePagesAt(bjit::guest::Address address) const
     {
         if (address < m_Base)
         {

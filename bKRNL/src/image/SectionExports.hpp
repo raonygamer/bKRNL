@@ -3,7 +3,7 @@
 #include "Log.hpp"
 #include "exports/ExportTable.hpp"
 
-#include <bjit/Recompiler.hpp>
+#include <bjit/guest/Machine.hpp>
 
 #include <mutex>
 
@@ -14,7 +14,7 @@ namespace bkrnl
     class SectionExports
     {
     public:
-        SectionExports(bjit::Recompiler& recompiler, const Log& log) noexcept :
+        SectionExports(bjit::guest::Machine& recompiler, const Log& log) noexcept :
             m_Recompiler(recompiler),
             m_Log(log)
         {
@@ -27,11 +27,11 @@ namespace bkrnl
 
     private:
         // The section's index, or nothing when header is not one of the image's headers.
-        std::optional<std::size_t> indexOf(bjit::Address header) const;
-        std::uint32_t load(bjit::Address header);
-        std::uint32_t unload(bjit::Address header);
+        std::optional<std::size_t> indexOf(bjit::guest::Address header) const;
+        std::uint32_t load(bjit::guest::Address header);
+        std::uint32_t unload(bjit::guest::Address header);
 
-        bjit::Recompiler& m_Recompiler;
+        bjit::guest::Machine& m_Recompiler;
         const Log& m_Log;
         std::mutex m_Mutex;
     };

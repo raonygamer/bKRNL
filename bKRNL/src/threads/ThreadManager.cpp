@@ -15,9 +15,9 @@ namespace bkrnl
     {
         // Threads return here from their start routine. It lies in the flash ROM window, which
         // titles never execute, below bJIT's own addresses there.
-        constexpr bjit::Address s_ThreadReturnAddress = 0xFFFFFFE0;
+        constexpr bjit::guest::Address s_ThreadReturnAddress = 0xFFFFFFE0;
         // The DPC thread's start routine.
-        constexpr bjit::Address s_DPCThreadAddress = 0xFFFFFFD0;
+        constexpr bjit::guest::Address s_DPCThreadAddress = 0xFFFFFFD0;
         constexpr std::uint32_t s_MinimumStackSize = 0x10000;
         constexpr std::int32_t s_MaximumSuspendCount = 127;
         constexpr std::uint8_t s_DispatchLevel = 2;
@@ -46,7 +46,7 @@ namespace bkrnl
         struct CurrentThread
         {
             const ThreadManager* Owner;
-            bjit::ThreadID ID;
+            bjit::guest::ThreadID ID;
             KernelThread* Thread;
         };
 
@@ -55,12 +55,12 @@ namespace bkrnl
 
     void ThreadManager::bindExports(ExportTable& exports)
     {
-        using bjit::CallFrame;
-        using bjit::CallingConvention;
+        using bjit::guest::CallFrame;
+        using bjit::guest::CallingConvention;
 
         exports.bindInternal(s_ThreadReturnAddress, CallingConvention::Cdecl, 0, [this](CallFrame& frame)
         {
-            exitCurrent(frame, frame.registerValue(bjit::Register::EAX));
+            exitCurrent(frame, frame.GetRegister(bjit::guest::Register::EAX));
         });
         exports.bindInternal(s_DPCThreadAddress, CallingConvention::Stdcall, 0, [this](CallFrame& frame)
         {
@@ -71,55 +71,55 @@ namespace bkrnl
         exports.bind(ordinal::KeDelayExecutionThread, CallingConvention::Stdcall, 3, [this](CallFrame& frame)
         {
             KernelThread* const thread = current();
-            const bool alertable = (frame.argument(1) & 0xFF) != 0;
-            const auto deadline = clock::deadlineFor(bjit::load<std::int64_t>(frame.argument(2)));
+            const bool alertable = (frame.GetArgument(1) & 0xFF) != 0;
+            const auto deadline = clock::deadlineFor(bjit::guest::Load<std::int64_t>(frame.GetArgument(2)));
             const std::uint32_t result = m_Dispatcher.delay(thread->Wait, deadline, alertable ? &frame : nullptr);
-            frame.returns(result);
+            frame.SetResult(result);
         });
         // LONG KeQueryBasePriorityThread(PKTHREAD Thread)
         exports.bind(ordinal::KeQueryBasePriorityThread, CallingConvention::Stdcall, 1, [this](CallFrame& frame)
         {
             std::scoped_lock lock(m_Mutex);
-            const KernelThread* const thread = findLocked(frame.argument(0));
-            frame.returns(static_cast<std::uint32_t>(thread ? thread->BasePriority : 0));
+            const KernelThread* const thread = findLocked(frame.GetArgument(0));
+            frame.SetResult(static_cast<std::uint32_t>(thread ? thread->BasePriority : 0));
         });
         // LONG KeSetBasePriorityThread(PKTHREAD Thread, LONG Increment)
         exports.bind(ordinal::KeSetBasePriorityThread, CallingConvention::Stdcall, 2, [this](CallFrame& frame)
         {
             std::scoped_lock lock(m_Mutex);
-            KernelThread* const thread = findLocked(frame.argument(0));
+            KernelThread* const thread = findLocked(frame.GetArgument(0));
             if (!thread)
             {
-                frame.returns(0);
+                frame.SetResult(0);
                 return;
             }
-            frame.returns(static_cast<std::uint32_t>(std::exchange(thread->BasePriority, static_cast<std::int32_t>(frame.argument(1)))));
+            frame.SetResult(static_cast<std::uint32_t>(std::exchange(thread->BasePriority, static_cast<std::int32_t>(frame.GetArgument(1)))));
         });
         // KIRQL KeRaiseIrqlToDpcLevel(void)
         exports.bind(ordinal::KeRaiseIrqlToDpcLevel, CallingConvention::Stdcall, 0, [this](CallFrame& frame)
         {
-            frame.returns(raiseIRQL(*current(), s_DispatchLevel));
+            frame.SetResult(raiseIRQL(*current(), s_DispatchLevel));
         });
         // KIRQL FASTCALL KfRaiseIrql(KIRQL NewIrql)
         exports.bind(ordinal::KfRaiseIrql, CallingConvention::Fastcall, 1, [this](CallFrame& frame)
         {
-            frame.returns(raiseIRQL(*current(), static_cast<std::uint8_t>(frame.argument(0))));
+            frame.SetResult(raiseIRQL(*current(), static_cast<std::uint8_t>(frame.GetArgument(0))));
         });
         // VOID FASTCALL KfLowerIrql(KIRQL NewIrql)
         exports.bind(ordinal::KfLowerIrql, CallingConvention::Fastcall, 1, [this](CallFrame& frame)
         {
-            lowerIRQL(*current(), static_cast<std::uint8_t>(frame.argument(0)));
+            lowerIRQL(*current(), static_cast<std::uint8_t>(frame.GetArgument(0)));
         });
         // The x87 and SSE state belongs to the thread already, so there is nothing to save.
         // NTSTATUS KeSaveFloatingPointState(PKFLOATING_SAVE FloatSave)
         exports.bind(ordinal::KeSaveFloatingPointState, CallingConvention::Stdcall, 1, [](CallFrame& frame)
         {
-            frame.returns(status::Success);
+            frame.SetResult(status::Success);
         });
         // NTSTATUS KeRestoreFloatingPointState(PKFLOATING_SAVE FloatSave)
         exports.bind(ordinal::KeRestoreFloatingPointState, CallingConvention::Stdcall, 1, [](CallFrame& frame)
         {
-            frame.returns(status::Success);
+            frame.SetResult(status::Success);
         });
         // NTSTATUS NtSuspendThread(HANDLE ThreadHandle, PULONG PreviousSuspendCount)
         exports.bind(ordinal::NtSuspendThread, CallingConvention::Stdcall, 2, [this](CallFrame& frame)
@@ -135,7 +135,7 @@ namespace bkrnl
         exports.bind(ordinal::NtYieldExecution, CallingConvention::Stdcall, 0, [](CallFrame& frame)
         {
             std::this_thread::yield();
-            frame.returns(status::Success);
+            frame.SetResult(status::Success);
         });
         exports.bind(ordinal::PsCreateSystemThreadEx, CallingConvention::Stdcall, 10, [this](CallFrame& frame)
         {
@@ -144,7 +144,7 @@ namespace bkrnl
         // VOID PsTerminateSystemThread(NTSTATUS ExitStatus)
         exports.bind(ordinal::PsTerminateSystemThread, CallingConvention::Stdcall, 1, [this](CallFrame& frame)
         {
-            exitCurrent(frame, frame.argument(0));
+            exitCurrent(frame, frame.GetArgument(0));
         });
     }
 
@@ -152,19 +152,19 @@ namespace bkrnl
     //     SIZE_T KernelStackSize, SIZE_T TlsDataSize, PHANDLE ThreadId, PKSTART_ROUTINE
     //     StartRoutine, PVOID StartContext, BOOLEAN CreateSuspended, BOOLEAN DebuggerThread,
     //     PKSYSTEM_ROUTINE SystemRoutine)
-    void ThreadManager::createSystemThread(bjit::CallFrame& frame)
+    void ThreadManager::createSystemThread(bjit::guest::CallFrame& frame)
     {
-        const bjit::Address handleOut = frame.argument(0);
-        const bjit::Address idOut = frame.argument(4);
-        const bjit::Address startRoutine = frame.argument(5);
-        const std::uint32_t startContext = frame.argument(6);
-        const bool suspended = (frame.argument(7) & 0xFF) != 0;
-        const bjit::Address systemRoutine = frame.argument(9);
+        const bjit::guest::Address handleOut = frame.GetArgument(0);
+        const bjit::guest::Address idOut = frame.GetArgument(4);
+        const bjit::guest::Address startRoutine = frame.GetArgument(5);
+        const std::uint32_t startContext = frame.GetArgument(6);
+        const bool suspended = (frame.GetArgument(7) & 0xFF) != 0;
+        const bjit::guest::Address systemRoutine = frame.GetArgument(9);
 
         const ThreadParameters parameters{
-            .StackSize = std::max(frame.argument(2), s_MinimumStackSize),
-            .TLSSize = frame.argument(3),
-            .ExtensionSize = frame.argument(1),
+            .StackSize = std::max(frame.GetArgument(2), s_MinimumStackSize),
+            .TLSSize = frame.GetArgument(3),
+            .ExtensionSize = frame.GetArgument(1),
             .UniqueID = nextUniqueID(),
             .System = false,
         };
@@ -173,29 +173,29 @@ namespace bkrnl
         auto thread = systemRoutine != 0 ? create(parameters, systemRoutine, systemArguments, suspended) : create(parameters, startRoutine, std::span(systemArguments).subspan(1), suspended);
         if (!thread)
         {
-            frame.returns(thread.error().Code == bjit::ErrorCode::OutOfMemory ? status::InsufficientResources : status::Unsuccessful);
+            frame.SetResult(thread.error().Code == bjit::ErrorCode::OutOfMemory ? status::InsufficientResources : status::Unsuccessful);
             return;
         }
         if (handleOut != 0)
         {
-            bjit::store(handleOut, m_Objects.insert(*thread));
+            bjit::guest::Store(handleOut, m_Objects.insert(*thread));
         }
         if (idOut != 0)
         {
-            bjit::store(idOut, (*thread)->uniqueID());
+            bjit::guest::Store(idOut, (*thread)->uniqueID());
         }
         m_Log.print(LogCategory::Threads, "started {} at 0x{:08X}{}, stack {} KB", (*thread)->uniqueID(), startRoutine, suspended ? ", suspended" : "", parameters.StackSize / 1024);
-        frame.returns(status::Success);
+        frame.SetResult(status::Success);
     }
 
-    bjit::Result<std::shared_ptr<KernelThread>> ThreadManager::create(const ThreadParameters& parameters, bjit::Address routine, std::span<const std::uint32_t> arguments, bool suspended)
+    bjit::Result<std::shared_ptr<KernelThread>> ThreadManager::create(const ThreadParameters& parameters, bjit::guest::Address routine, std::span<const std::uint32_t> arguments, bool suspended)
     {
         auto thread = KernelThread::create(m_System, parameters);
         if (!thread)
         {
             return thread;
         }
-        const bjit::ThreadStart start = (*thread)->prepareCall(routine, arguments, s_ThreadReturnAddress);
+        const bjit::guest::ThreadStart start = (*thread)->prepareCall(routine, arguments, s_ThreadReturnAddress);
         std::scoped_lock lock(m_Mutex);
         if (suspended)
         {
@@ -228,9 +228,9 @@ namespace bkrnl
     }
 
     // Called with the lock held, so that a thread that ends at once finds itself registered.
-    bjit::Result<void> ThreadManager::launchLocked(const std::shared_ptr<KernelThread>& thread, const bjit::ThreadStart& start)
+    bjit::Result<void> ThreadManager::launchLocked(const std::shared_ptr<KernelThread>& thread, const bjit::guest::ThreadStart& start)
     {
-        auto id = m_Recompiler.startThread(start);
+        auto id = m_Recompiler.StartThread(start);
         if (!id)
         {
             return std::unexpected(std::move(id.error()));
@@ -246,7 +246,7 @@ namespace bkrnl
         return {};
     }
 
-    KernelThread* ThreadManager::findLocked(bjit::Address ethread) const
+    KernelThread* ThreadManager::findLocked(bjit::guest::Address ethread) const
     {
         const auto it = m_ByETHREAD.find(ethread);
         return it == m_ByETHREAD.end() ? nullptr : it->second;
@@ -254,7 +254,7 @@ namespace bkrnl
 
     KernelThread* ThreadManager::current()
     {
-        const bjit::ThreadID id = bjit::Recompiler::currentThread();
+        const bjit::guest::ThreadID id = bjit::guest::Machine::GetCurrentThread();
         if (s_Current.Owner == this && s_Current.ID == id && s_Current.Thread)
         {
             return s_Current.Thread;
@@ -266,7 +266,7 @@ namespace bkrnl
         return thread;
     }
 
-    void ThreadManager::enter(bjit::CallFrame&)
+    void ThreadManager::enter(bjit::guest::CallFrame&)
     {
         if (m_Suspended.load(std::memory_order_acquire) == 0)
         {
@@ -280,16 +280,16 @@ namespace bkrnl
         std::unique_lock lock(m_Mutex);
         m_Resumed.wait(lock, [&]
         {
-            return thread->SuspendCount == 0 || m_Recompiler.stopRequested();
+            return thread->SuspendCount == 0 || m_Recompiler.IsStopRequested();
         });
     }
 
-    void ThreadManager::suspendThread(bjit::CallFrame& frame)
+    void ThreadManager::suspendThread(bjit::guest::CallFrame& frame)
     {
-        const auto object = m_Objects.reference(frame.argument(0));
+        const auto object = m_Objects.reference(frame.GetArgument(0));
         if (!object || object->type() != ObjectType::Thread)
         {
-            frame.returns(status::InvalidHandle);
+            frame.SetResult(status::InvalidHandle);
             return;
         }
         auto& thread = static_cast<KernelThread&>(*object);
@@ -299,7 +299,7 @@ namespace bkrnl
             previous = thread.SuspendCount;
             if (previous == s_MaximumSuspendCount)
             {
-                frame.returns(s_SuspendCountExceeded);
+                frame.SetResult(s_SuspendCountExceeded);
                 return;
             }
             thread.SuspendCount++;
@@ -308,11 +308,11 @@ namespace bkrnl
                 m_Suspended.fetch_add(1, std::memory_order_release);
             }
         }
-        if (const bjit::Address out = frame.argument(1))
+        if (const bjit::guest::Address out = frame.GetArgument(1))
         {
-            bjit::store(out, static_cast<std::uint32_t>(previous));
+            bjit::guest::Store(out, static_cast<std::uint32_t>(previous));
         }
-        frame.returns(status::Success);
+        frame.SetResult(status::Success);
         // A thread that suspends itself stops here.
         if (&thread == current())
         {
@@ -320,12 +320,12 @@ namespace bkrnl
         }
     }
 
-    void ThreadManager::resumeThread(bjit::CallFrame& frame)
+    void ThreadManager::resumeThread(bjit::guest::CallFrame& frame)
     {
-        const auto object = m_Objects.reference(frame.argument(0));
+        const auto object = m_Objects.reference(frame.GetArgument(0));
         if (!object || object->type() != ObjectType::Thread)
         {
-            frame.returns(status::InvalidHandle);
+            frame.SetResult(status::InvalidHandle);
             return;
         }
         auto thread = static_cast<KernelThread&>(*object).shared_from_this();
@@ -351,11 +351,11 @@ namespace bkrnl
                 }
             }
         }
-        if (const bjit::Address out = frame.argument(1))
+        if (const bjit::guest::Address out = frame.GetArgument(1))
         {
-            bjit::store(out, static_cast<std::uint32_t>(previous));
+            bjit::guest::Store(out, static_cast<std::uint32_t>(previous));
         }
-        frame.returns(result);
+        frame.SetResult(result);
     }
 
     std::uint8_t ThreadManager::raiseIRQL(KernelThread& thread, std::uint8_t irql)
@@ -381,35 +381,35 @@ namespace bkrnl
     }
 
     // The DPC thread's body: runs each queued DPC at DISPATCH_LEVEL until the kernel stops.
-    void ThreadManager::runDPCs(bjit::CallFrame& frame)
+    void ThreadManager::runDPCs(bjit::guest::CallFrame& frame)
     {
         KernelThread& thread = *current();
         while (const auto dpc = m_DPCs.next())
         {
             const std::array<std::uint32_t, 4> arguments = { dpc->DPC, dpc->Context, dpc->Argument1, dpc->Argument2 };
             raiseIRQL(thread, s_DispatchLevel);
-            const bjit::GuestCallResult result = frame.call(dpc->Routine, arguments);
-            if (result.Status != bjit::GuestCallStatus::Returned)
+            const bjit::guest::CallResult result = frame.Call(dpc->Routine, arguments);
+            if (result.Status != bjit::guest::CallStatus::Returned)
             {
                 // The thread is ending; it releases the dispatch level as it does.
                 return;
             }
             lowerIRQL(thread, 0);
         }
-        frame.exitThread();
+        frame.ExitThread();
     }
 
-    void ThreadManager::exitCurrent(bjit::CallFrame& frame, std::uint32_t status)
+    void ThreadManager::exitCurrent(bjit::guest::CallFrame& frame, std::uint32_t status)
     {
         if (KernelThread* const thread = current())
         {
             thread->setExitStatus(status);
             m_Log.print(LogCategory::Threads, "ended {}, status 0x{:08X}", thread->uniqueID(), status);
         }
-        frame.exitThread();
+        frame.ExitThread();
     }
 
-    void ThreadManager::onThreadStopped(const bjit::StopInfo& stop)
+    void ThreadManager::onThreadStopped(const bjit::guest::StopInfo& stop)
     {
         std::shared_ptr<KernelThread> ended;
         bool last = false;
@@ -438,12 +438,12 @@ namespace bkrnl
         m_Dispatcher.signal(ended->ethread(), 1);
         if (last)
         {
-            m_Recompiler.requestStop();
+            m_Recompiler.RequestStop();
         }
         // Without open handles or references, the thread's memory goes with it here.
     }
 
-    bjit::Result<bjit::ThreadStart> ThreadManager::onThreadAttached(bjit::ThreadID id)
+    bjit::Result<bjit::guest::ThreadStart> ThreadManager::onThreadAttached(bjit::guest::ThreadID id)
     {
         const ThreadParameters parameters{
             .StackSize = s_MinimumStackSize,
@@ -459,15 +459,15 @@ namespace bkrnl
         }
         // XAPI's thread startup fills a thread's TLS from the image's template; an attached
         // thread runs none, so the kernel does.
-        const bjit::XBEImage* const image = m_Recompiler.image();
-        if (const auto* tls = image && image->tlsDirectory() ? &*image->tlsDirectory() : nullptr; tls && std::uint64_t(tls->DataEnd) - tls->DataStart + tls->ZeroFillSize <= m_TLSSize)
+        const bjit::xbe::File* const image = m_Recompiler.GetExecutable();
+        if (const auto* tls = image && image->GetTLSDirectory() ? &*image->GetTLSDirectory() : nullptr; tls && std::uint64_t(tls->DataEnd) - tls->DataStart + tls->ZeroFillSize <= m_TLSSize)
         {
             const std::uint32_t data = tls->DataEnd - tls->DataStart;
-            std::memcpy(bjit::toPointer<void>((*thread)->tlsData()), bjit::toPointer<const void>(tls->DataStart), data);
-            std::memset(bjit::toPointer<void>((*thread)->tlsData() + data), 0, tls->ZeroFillSize);
-            bjit::GuestWrites::note((*thread)->tlsData(), data + tls->ZeroFillSize);
+            std::memcpy(bjit::guest::ToPointer<void>((*thread)->tlsData()), bjit::guest::ToPointer<const void>(tls->DataStart), data);
+            std::memset(bjit::guest::ToPointer<void>((*thread)->tlsData() + data), 0, tls->ZeroFillSize);
+            bjit::guest::WriteMarks::Note((*thread)->tlsData(), data + tls->ZeroFillSize);
         }
-        const bjit::ThreadStart start = (*thread)->prepareCall(0, {}, s_ThreadReturnAddress);
+        const bjit::guest::ThreadStart start = (*thread)->prepareCall(0, {}, s_ThreadReturnAddress);
         std::scoped_lock lock(m_Mutex);
         (*thread)->HostID = id;
         m_Running.emplace(id, *thread);
@@ -476,7 +476,7 @@ namespace bkrnl
         return start;
     }
 
-    void ThreadManager::onThreadDetached(bjit::ThreadID id)
+    void ThreadManager::onThreadDetached(bjit::guest::ThreadID id)
     {
         std::shared_ptr<KernelThread> detached;
         {

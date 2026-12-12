@@ -1,6 +1,6 @@
 #include "Check.hpp"
 
-#include <bjit/Memory.hpp>
+#include <bjit/guest/Memory.hpp>
 
 #include <cstdio>
 #include <print>
@@ -51,7 +51,7 @@ int main(int argc, char** argv)
 {
     if (argc > 1 && std::string_view(argv[1]) == "--based")
     {
-        if (auto set = bjit::setGuestAddressing(bjit::GuestAddressing::Based); !set)
+        if (auto set = bjit::guest::SetAddressing(bjit::guest::Addressing::Based); !set)
         {
             std::println(stderr, "cannot use based addressing: {}", set.error().Message);
             return 1;

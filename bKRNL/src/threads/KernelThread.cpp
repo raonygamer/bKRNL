@@ -12,9 +12,9 @@ namespace bkrnl
         // The KPCR comes first in the control area; the ETHREAD and its extension follow.
         constexpr std::uint32_t s_ETHREADOffset = 0x400;
 
-        constexpr bjit::Address fieldOf(bjit::Address base, std::size_t offset)
+        constexpr bjit::guest::Address fieldOf(bjit::guest::Address base, std::size_t offset)
         {
-            return base + static_cast<bjit::Address>(offset);
+            return base + static_cast<bjit::guest::Address>(offset);
         }
     }
 
@@ -38,23 +38,23 @@ namespace bkrnl
         thread->m_System = parameters.System;
         thread->Wait.Thread = thread->body();
 
-        const bjit::Address stackBase = *region + pages * space::PageSize;
-        const bjit::Address stackLimit = stackBase - tlsSize - stackPages * space::PageSize;
+        const bjit::guest::Address stackBase = *region + pages * space::PageSize;
+        const bjit::guest::Address stackLimit = stackBase - tlsSize - stackPages * space::PageSize;
         // TLS sits at the top of the stack, where XDK code expects it relative to StackBase.
         thread->m_TLSData = stackBase - tlsSize;
 
-        const bjit::Address ethreadAddress = thread->body();
+        const bjit::guest::Address ethreadAddress = thread->body();
         layout::ETHREAD ethread{};
         ethread.Tcb.Header.Type = layout::ThreadObjectType;
         ethread.Tcb.Header.Size = sizeof(layout::ETHREAD) / 4;
         // An empty list points at itself.
-        const bjit::Address waitList = fieldOf(ethreadAddress, offsetof(layout::DispatcherHeader, WaitListHead));
+        const bjit::guest::Address waitList = fieldOf(ethreadAddress, offsetof(layout::DispatcherHeader, WaitListHead));
         ethread.Tcb.Header.WaitListHead = { waitList, waitList };
         ethread.Tcb.StackBase = stackBase;
         ethread.Tcb.StackLimit = stackLimit;
         ethread.Tcb.TlsData = thread->m_TLSData;
         ethread.UniqueThread = parameters.UniqueID;
-        bjit::store(ethreadAddress, ethread);
+        bjit::guest::Store(ethreadAddress, ethread);
 
         layout::KPCR kpcr{};
         kpcr.NtTib.ExceptionList = layout::EndOfExceptionList;
@@ -64,7 +64,7 @@ namespace bkrnl
         kpcr.SelfPcr = thread->m_KPCR;
         kpcr.Prcb = fieldOf(thread->m_KPCR, offsetof(layout::KPCR, CurrentThread));
         kpcr.CurrentThread = ethreadAddress;
-        bjit::store(thread->m_KPCR, kpcr);
+        bjit::guest::Store(thread->m_KPCR, kpcr);
         return thread;
     }
 
@@ -73,32 +73,32 @@ namespace bkrnl
         m_SystemRegion.free(m_Region, m_RegionPages);
     }
 
-    bjit::ThreadStart KernelThread::prepareCall(bjit::Address routine, std::span<const std::uint32_t> arguments, bjit::Address returnAddress) const
+    bjit::guest::ThreadStart KernelThread::prepareCall(bjit::guest::Address routine, std::span<const std::uint32_t> arguments, bjit::guest::Address returnAddress) const
     {
-        bjit::Address stackPointer = (m_TLSData & ~15u) - 16;
+        bjit::guest::Address stackPointer = (m_TLSData & ~15u) - 16;
         for (auto it = arguments.rbegin(); it != arguments.rend(); ++it)
         {
             stackPointer -= 4;
-            bjit::store(stackPointer, *it);
+            bjit::guest::Store(stackPointer, *it);
         }
         stackPointer -= 4;
-        bjit::store(stackPointer, returnAddress);
-        bjit::store(fieldOf(ethread(), offsetof(layout::ETHREAD, StartAddress)), routine);
-        return bjit::ThreadStart{ .EntryPoint = routine, .StackPointer = stackPointer, .FSBase = m_KPCR };
+        bjit::guest::Store(stackPointer, returnAddress);
+        bjit::guest::Store(fieldOf(ethread(), offsetof(layout::ETHREAD, StartAddress)), routine);
+        return bjit::guest::ThreadStart{ .EntryPoint = routine, .StackPointer = stackPointer, .FSBase = m_KPCR };
     }
 
     std::uint8_t KernelThread::irql() const noexcept
     {
-        return bjit::load<std::uint8_t>(fieldOf(m_KPCR, offsetof(layout::KPCR, Irql)));
+        return bjit::guest::Load<std::uint8_t>(fieldOf(m_KPCR, offsetof(layout::KPCR, Irql)));
     }
 
     void KernelThread::setIRQL(std::uint8_t irql) noexcept
     {
-        bjit::store(fieldOf(m_KPCR, offsetof(layout::KPCR, Irql)), irql);
+        bjit::guest::Store(fieldOf(m_KPCR, offsetof(layout::KPCR, Irql)), irql);
     }
 
     void KernelThread::setExitStatus(std::uint32_t status) noexcept
     {
-        bjit::store(fieldOf(ethread(), offsetof(layout::ETHREAD, ExitStatus)), status);
+        bjit::guest::Store(fieldOf(ethread(), offsetof(layout::ETHREAD, ExitStatus)), status);
     }
 }

@@ -5,7 +5,7 @@
 #include "objects/KernelObject.hpp"
 
 #include <bjit/Error.hpp>
-#include <bjit/Execution.hpp>
+#include <bjit/guest/Execution.hpp>
 
 #include <atomic>
 #include <cstdint>
@@ -37,22 +37,22 @@ namespace bkrnl
 
         // Lays out a stdcall to routine on the thread's empty stack, returning to
         // returnAddress, and returns where the thread starts.
-        bjit::ThreadStart prepareCall(bjit::Address routine, std::span<const std::uint32_t> arguments, bjit::Address returnAddress) const;
+        bjit::guest::ThreadStart prepareCall(bjit::guest::Address routine, std::span<const std::uint32_t> arguments, bjit::guest::Address returnAddress) const;
 
         void setExitStatus(std::uint32_t status) noexcept;
 
-        bjit::Address ethread() const noexcept
+        bjit::guest::Address ethread() const noexcept
         {
             return body();
         }
 
-        bjit::Address kpcr() const noexcept
+        bjit::guest::Address kpcr() const noexcept
         {
             return m_KPCR;
         }
 
         // The thread's TLS data, at the top of its stack.
-        bjit::Address tlsData() const noexcept
+        bjit::guest::Address tlsData() const noexcept
         {
             return m_TLSData;
         }
@@ -75,10 +75,10 @@ namespace bkrnl
 
         // The rest is guarded by the thread manager's lock.
         // The bJIT thread, once started.
-        std::optional<bjit::ThreadID> HostID;
+        std::optional<bjit::guest::ThreadID> HostID;
         std::int32_t SuspendCount = 0;
         // Where the thread starts, while it waits to be resumed for the first time.
-        std::optional<bjit::ThreadStart> PendingStart;
+        std::optional<bjit::guest::ThreadStart> PendingStart;
         // The increment KeSetBasePriorityThread sets. Recorded only: the host schedules.
         std::int32_t BasePriority = 0;
 
@@ -93,10 +93,10 @@ namespace bkrnl
         }
 
         MemoryRegion& m_SystemRegion;
-        bjit::Address m_Region = 0;
+        bjit::guest::Address m_Region = 0;
         std::uint32_t m_RegionPages = 0;
-        bjit::Address m_KPCR = 0;
-        bjit::Address m_TLSData = 0;
+        bjit::guest::Address m_KPCR = 0;
+        bjit::guest::Address m_TLSData = 0;
         std::uint32_t m_UniqueID = 0;
         bool m_System = false;
     };

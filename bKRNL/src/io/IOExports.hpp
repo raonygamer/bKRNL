@@ -38,9 +38,9 @@ namespace bkrnl
         // Where a request reports its completion.
         struct Completion
         {
-            bjit::Address StatusBlock;
+            bjit::guest::Address StatusBlock;
             std::shared_ptr<KernelObject> Event;
-            bjit::Address APCRoutine;
+            bjit::guest::Address APCRoutine;
             std::uint32_t APCContext;
         };
 
@@ -57,18 +57,18 @@ namespace bkrnl
         // NTSTATUS that says why it names no file.
         std::variant<ObjectNamespace::DevicePath, std::uint32_t> resolveName(std::string_view name, std::uint32_t rootHandle) const;
         // Reads a request's event handle and APC: nothing when the event handle is invalid.
-        std::optional<Completion> completionFor(bjit::CallFrame& frame, std::uint32_t eventIndex, std::uint32_t statusBlockIndex) const;
+        std::optional<Completion> completionFor(bjit::guest::CallFrame& frame, std::uint32_t eventIndex, std::uint32_t statusBlockIndex) const;
         void complete(const Completion& completion, FileObject& file, KernelThread* thread, TransferResult result);
 
-        void createFile(bjit::CallFrame& frame, std::uint32_t disposition, std::uint32_t options);
-        void transfer(bjit::CallFrame& frame, bool write);
-        TransferResult transferVolume(FileObject& file, bool write, std::uint64_t offset, bjit::Address buffer, std::uint32_t length);
-        TransferResult transferNow(FileObject& file, bool write, std::uint64_t offset, bjit::Address buffer, std::uint32_t length, bool appendToEnd);
-        std::uint32_t queryInformation(FileObject& file, bjit::Address out, std::uint32_t length, std::uint32_t informationClass, std::uint32_t& written);
-        std::uint32_t setInformation(FileObject& file, bjit::Address in, std::uint32_t length, std::uint32_t informationClass);
-        std::uint32_t queryVolume(FileObject& file, bjit::Address out, std::uint32_t length, std::uint32_t informationClass, std::uint32_t& written);
-        std::uint32_t queryDirectory(FileObject& file, bjit::Address out, std::uint32_t length, std::uint32_t informationClass, bjit::Address mask, bool restart, std::uint32_t& written);
-        std::uint32_t deviceControl(FileObject& file, std::uint32_t code, bjit::Address out, std::uint32_t length, std::uint32_t& written);
+        void createFile(bjit::guest::CallFrame& frame, std::uint32_t disposition, std::uint32_t options);
+        void transfer(bjit::guest::CallFrame& frame, bool write);
+        TransferResult transferVolume(FileObject& file, bool write, std::uint64_t offset, bjit::guest::Address buffer, std::uint32_t length);
+        TransferResult transferNow(FileObject& file, bool write, std::uint64_t offset, bjit::guest::Address buffer, std::uint32_t length, bool appendToEnd);
+        std::uint32_t queryInformation(FileObject& file, bjit::guest::Address out, std::uint32_t length, std::uint32_t informationClass, std::uint32_t& written);
+        std::uint32_t setInformation(FileObject& file, bjit::guest::Address in, std::uint32_t length, std::uint32_t informationClass);
+        std::uint32_t queryVolume(FileObject& file, bjit::guest::Address out, std::uint32_t length, std::uint32_t informationClass, std::uint32_t& written);
+        std::uint32_t queryDirectory(FileObject& file, bjit::guest::Address out, std::uint32_t length, std::uint32_t informationClass, bjit::guest::Address mask, bool restart, std::uint32_t& written);
+        std::uint32_t deviceControl(FileObject& file, std::uint32_t code, bjit::guest::Address out, std::uint32_t length, std::uint32_t& written);
 
         ObjectNamespace& m_Names;
         ObjectManager& m_Objects;

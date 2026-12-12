@@ -1,6 +1,6 @@
 #pragma once
 
-#include <bjit/Memory.hpp>
+#include <bjit/guest/Memory.hpp>
 
 #include <condition_variable>
 #include <cstdint>
@@ -16,7 +16,7 @@ namespace bkrnl
     struct WaitBlock
     {
         WaitState* Waiter;
-        bjit::Address Object;
+        bjit::guest::Address Object;
         std::uint32_t Index;
         WaitBlock* Previous;
         WaitBlock* Next;
@@ -26,7 +26,7 @@ namespace bkrnl
     // A user-mode APC: an IO completion routine, run in the thread's next alertable wait.
     struct UserAPC
     {
-        bjit::Address Routine;
+        bjit::guest::Address Routine;
         std::uint32_t Arguments[3];
     };
 
@@ -34,7 +34,7 @@ namespace bkrnl
     struct WaitState
     {
         // The thread's ETHREAD, which owns the mutants it acquires.
-        bjit::Address Thread = 0;
+        bjit::guest::Address Thread = 0;
         std::condition_variable Wake;
         WaitBlock* Blocks = nullptr;
         std::uint32_t BlockCount = 0;

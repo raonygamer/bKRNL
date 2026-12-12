@@ -19,16 +19,16 @@ namespace bkrnl
         }
 
         // Physical bounds are inclusive. Returns 0 when nothing fits.
-        bjit::Address allocate(std::uint32_t size, std::uint32_t lowestPhysical, std::uint32_t highestPhysical, std::uint32_t alignment, std::uint32_t protect);
-        bool free(bjit::Address address);
+        bjit::guest::Address allocate(std::uint32_t size, std::uint32_t lowestPhysical, std::uint32_t highestPhysical, std::uint32_t alignment, std::uint32_t protect);
+        bool free(bjit::guest::Address address);
 
         // Size and protection of the allocation that starts at address; false when none does.
-        bool query(bjit::Address address, std::uint32_t& size, std::uint32_t& protect) const;
+        bool query(bjit::guest::Address address, std::uint32_t& size, std::uint32_t& protect) const;
         // Records new protection for the allocation containing address.
-        bool setProtect(bjit::Address address, std::uint32_t protect);
-        std::uint32_t protectAt(bjit::Address address) const;
+        bool setProtect(bjit::guest::Address address, std::uint32_t protect);
+        std::uint32_t protectAt(bjit::guest::Address address) const;
 
-        bool contains(bjit::Address address) const noexcept
+        bool contains(bjit::guest::Address address) const noexcept
         {
             return m_Region.contains(address);
         }
@@ -43,9 +43,9 @@ namespace bkrnl
         MemoryRegion& m_Region;
         mutable std::mutex m_Mutex;
         // Ordered, so that the allocation containing an address is found in logarithmic time.
-        std::map<bjit::Address, Allocation> m_Allocations;
+        std::map<bjit::guest::Address, Allocation> m_Allocations;
 
-        Allocation* containing(bjit::Address address);
-        const Allocation* containing(bjit::Address address) const;
+        Allocation* containing(bjit::guest::Address address);
+        const Allocation* containing(bjit::guest::Address address) const;
     };
 }

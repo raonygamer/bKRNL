@@ -19,7 +19,7 @@ The original Xbox kernel's exports, for titles that [bJIT](https://github.com/ra
 
 bJIT translates and runs a title's code; bKRNL is the kernel that code calls.
 
-- `bkrnl::Kernel::attach` binds the exports bKRNL implements to the title's kernel imports in a `bjit::Recompiler`.
+- `bkrnl::Kernel::attach` binds the exports bKRNL implements to the title's kernel imports in a `bjit::guest::Machine`.
 - `start` runs the title's entry point on its first thread, with the processor control region, ETHREAD and TLS the Xbox kernel would give it.
 - Exports that are not implemented stay unbound, so a title that calls one stops with its ordinal, which `bkrnl::exportName` turns into a name.
 
@@ -63,7 +63,7 @@ The libraries that drive the console's hardware, such as Direct3D and DirectSoun
 | Memory | The Xbox address space, with physical memory seen both cached and write-combined, a physical page budget, pool, contiguous and virtual memory |
 | Dispatcher | Waits on events, semaphores, mutants, timers and threads; DPCs on a kernel DPC thread; alertable waits and user APCs |
 | Objects | Handles, pointer references, named objects and the object types |
-| Threads | Thread creation, suspension, priorities, IRQL, and the end of the title when its last thread ends; host threads that call title code through `bjit::Recompiler::call` become kernel threads of their own, with the image's TLS, until they exit |
+| Threads | Thread creation, suspension, priorities, IRQL, and the end of the title when its last thread ends; host threads that call title code through `bjit::guest::Machine::Call` become kernel threads of their own, with the image's TLS, until they exit |
 | IO | The disc, from an image or a host folder, and the hard disk and its partitions over host folders, symbolic links, synchronous and asynchronous file IO, directory listing, volume queries, and formatting a partition |
 | Runtime library | Critical sections, strings, time conversion, status codes, `DbgPrint`, and structured exception dispatch and unwinding |
 | HAL and system | AV and interrupt setup, non-volatile settings, shutdown, timing, the console's data exports, SHA-1 and HMAC, and section loading |

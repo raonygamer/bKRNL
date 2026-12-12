@@ -30,14 +30,14 @@ namespace bkrnl
     private:
         // The object a handle refers to, as the dispatcher waits on it: zero for objects
         // that are always signaled, nothing for an invalid handle.
-        std::optional<bjit::Address> waitableObject(std::uint32_t handle) const;
-        std::uint32_t waitForObject(bjit::CallFrame& frame, bjit::Address object, bool alertable, bjit::Address timeout);
-        void waitForHandle(bjit::CallFrame& frame, std::uint32_t handle, bool alertable, bjit::Address timeout);
+        std::optional<bjit::guest::Address> waitableObject(std::uint32_t handle) const;
+        std::uint32_t waitForObject(bjit::guest::CallFrame& frame, bjit::guest::Address object, bool alertable, bjit::guest::Address timeout);
+        void waitForHandle(bjit::guest::CallFrame& frame, std::uint32_t handle, bool alertable, bjit::guest::Address timeout);
 
         // Creates a named or unnamed object with a body from pool, initialized by
         // initialize, and returns its handle in handleOut.
         template <typename Initialize>
-        std::uint32_t createObject(ObjectType type, std::uint32_t size, bjit::Address handleOut, bjit::Address attributes, Initialize initialize);
+        std::uint32_t createObject(ObjectType type, std::uint32_t size, bjit::guest::Address handleOut, bjit::guest::Address attributes, Initialize initialize);
 
         Dispatcher& m_Dispatcher;
         TimerQueue& m_Timers;

@@ -37,7 +37,7 @@ namespace bkrnl
         void bindExports(ExportTable& exports);
 
         // The OBJECT_TYPE in title memory for a type.
-        bjit::Address typeObject(ObjectType type) const noexcept
+        bjit::guest::Address typeObject(ObjectType type) const noexcept
         {
             return m_TypeObjects[static_cast<std::size_t>(type)];
         }
@@ -62,11 +62,11 @@ namespace bkrnl
     private:
         HandleTable m_Handles;
         CurrentThreadResolver m_CurrentThread;
-        std::array<bjit::Address, static_cast<std::size_t>(ObjectType::Count)> m_TypeObjects{};
+        std::array<bjit::guest::Address, static_cast<std::size_t>(ObjectType::Count)> m_TypeObjects{};
 
         mutable std::mutex m_Mutex;
         // Pointer references by body: the object and how many references the title holds.
-        std::unordered_map<bjit::Address, std::pair<std::shared_ptr<KernelObject>, std::uint32_t>> m_PointerReferences;
+        std::unordered_map<bjit::guest::Address, std::pair<std::shared_ptr<KernelObject>, std::uint32_t>> m_PointerReferences;
         // Case-insensitive names, lower-cased.
         std::unordered_map<std::string, std::weak_ptr<KernelObject>> m_Names;
     };

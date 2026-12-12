@@ -7,7 +7,7 @@
 
 #include <bkrnl/Kernel.hpp>
 
-#include <bjit/Recompiler.hpp>
+#include <bjit/guest/Machine.hpp>
 
 #include <atomic>
 
@@ -26,7 +26,7 @@ namespace bkrnl
     class HalExports
     {
     public:
-        HalExports(bjit::Recompiler& recompiler, ThreadManager& threads, const Log& log, SystemSettings settings) noexcept :
+        HalExports(bjit::guest::Machine& recompiler, ThreadManager& threads, const Log& log, SystemSettings settings) noexcept :
             m_Recompiler(recompiler),
             m_Threads(threads),
             m_Log(log),
@@ -47,26 +47,26 @@ namespace bkrnl
     private:
         std::uint32_t videoFlags() const noexcept;
         std::uint32_t audioFlags() const noexcept;
-        std::uint32_t querySetting(std::uint32_t index, bjit::Address type, bjit::Address value, std::uint32_t length, bjit::Address resultLength) const;
+        std::uint32_t querySetting(std::uint32_t index, bjit::guest::Address type, bjit::guest::Address value, std::uint32_t length, bjit::guest::Address resultLength) const;
         // Ends the title, as returning to the dashboard or a fatal error does.
-        void shutDown(bjit::CallFrame& frame, std::string_view reason);
+        void shutDown(bjit::guest::CallFrame& frame, std::string_view reason);
 
-        bjit::Recompiler& m_Recompiler;
+        bjit::guest::Machine& m_Recompiler;
         ThreadManager& m_Threads;
         const Log& m_Log;
         const bool m_Widescreen;
         std::atomic<SpeakerLayout> m_Speakers;
-        std::atomic<bjit::Address> m_SavedDataAddress = 0;
+        std::atomic<bjit::guest::Address> m_SavedDataAddress = 0;
 
-        bjit::Address m_HardwareInfo = 0;
-        bjit::Address m_KernelVersion = 0;
-        bjit::Address m_ImageFileName = 0;
-        bjit::Address m_LaunchDataPage = 0;
-        bjit::Address m_DiskCachePartitionCount = 0;
-        bjit::Address m_BootVideoMode = 0;
-        bjit::Address m_IDEChannel = 0;
-        bjit::Address m_HardDiskKey = 0;
-        bjit::Address m_SignatureKey = 0;
-        bjit::Address m_AlternateSignatureKeys = 0;
+        bjit::guest::Address m_HardwareInfo = 0;
+        bjit::guest::Address m_KernelVersion = 0;
+        bjit::guest::Address m_ImageFileName = 0;
+        bjit::guest::Address m_LaunchDataPage = 0;
+        bjit::guest::Address m_DiskCachePartitionCount = 0;
+        bjit::guest::Address m_BootVideoMode = 0;
+        bjit::guest::Address m_IDEChannel = 0;
+        bjit::guest::Address m_HardDiskKey = 0;
+        bjit::guest::Address m_SignatureKey = 0;
+        bjit::guest::Address m_AlternateSignatureKeys = 0;
     };
 }

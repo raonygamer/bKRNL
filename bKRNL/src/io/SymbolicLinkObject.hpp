@@ -14,7 +14,7 @@ namespace bkrnl
     public:
         static constexpr std::uint32_t BodySize = 0x10;
 
-        SymbolicLinkObject(Pool& pool, bjit::Address body, std::string target) noexcept :
+        SymbolicLinkObject(Pool& pool, bjit::guest::Address body, std::string target) noexcept :
             KernelObject(ObjectType::SymbolicLink, body),
             m_Pool(pool),
             m_Target(std::move(target))

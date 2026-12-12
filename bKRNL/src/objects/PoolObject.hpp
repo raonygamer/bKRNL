@@ -10,7 +10,7 @@ namespace bkrnl
     class PoolObject final : public KernelObject
     {
     public:
-        PoolObject(ObjectType type, bjit::Address body, Pool& pool) noexcept :
+        PoolObject(ObjectType type, bjit::guest::Address body, Pool& pool) noexcept :
             KernelObject(type, body),
             m_Pool(pool)
         {

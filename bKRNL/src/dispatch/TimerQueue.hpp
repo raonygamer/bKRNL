@@ -4,7 +4,7 @@
 #include "dispatch/Dispatcher.hpp"
 #include "time/Clock.hpp"
 
-#include <bjit/Memory.hpp>
+#include <bjit/guest/Memory.hpp>
 
 #include <condition_variable>
 #include <cstdint>
@@ -27,27 +27,27 @@ namespace bkrnl
 
         // KeSetTimerEx: dueTime as NT due times are, period in milliseconds. Returns whether
         // the timer was already set.
-        bool set(bjit::Address timer, std::int64_t dueTime, std::int32_t period, bjit::Address dpc);
+        bool set(bjit::guest::Address timer, std::int64_t dueTime, std::int32_t period, bjit::guest::Address dpc);
         // KeCancelTimer: returns whether the timer was set.
-        bool cancel(bjit::Address timer);
+        bool cancel(bjit::guest::Address timer);
 
     private:
-        using Queue = std::multimap<clock::Deadline, bjit::Address>;
+        using Queue = std::multimap<clock::Deadline, bjit::guest::Address>;
 
         struct Timer
         {
             std::int32_t Period;
-            bjit::Address DPC;
+            bjit::guest::Address DPC;
             Queue::iterator Position;
         };
 
         void run(std::stop_token stop);
-        bool removeLocked(bjit::Address timer);
+        bool removeLocked(bjit::guest::Address timer);
 
         Dispatcher& m_Dispatcher;
         DPCQueue& m_DPCs;
         Queue m_Queue;
-        std::unordered_map<bjit::Address, Timer> m_Timers;
+        std::unordered_map<bjit::guest::Address, Timer> m_Timers;
         std::condition_variable_any m_Changed;
         std::jthread m_Thread;
     };

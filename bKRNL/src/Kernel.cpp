@@ -38,7 +38,7 @@ namespace bkrnl
     // their functions use go away, and the timer thread stops before the dispatcher.
     struct Kernel::State
     {
-        State(bjit::Recompiler& recompiler, KernelOptions options) :
+        State(bjit::guest::Machine& recompiler, KernelOptions options) :
             Recompiler(recompiler),
             Options(std::move(options)),
             Diagnostics(Options.Log ? Options.Log : LogSink([](LogCategory, std::string_view line)
@@ -65,7 +65,7 @@ namespace bkrnl
         {
         }
 
-        bjit::Recompiler& Recompiler;
+        bjit::guest::Machine& Recompiler;
         KernelOptions Options;
         Log Diagnostics;
         MemoryManager Memory;
@@ -94,9 +94,9 @@ namespace bkrnl
         return BKRNL_VERSION;
     }
 
-    Result<Kernel> Kernel::attach(bjit::Recompiler& recompiler, KernelOptions options)
+    Result<Kernel> Kernel::attach(bjit::guest::Machine& recompiler, KernelOptions options)
     {
-        if (!recompiler.image())
+        if (!recompiler.GetExecutable())
         {
             return bjit::fail(bjit::ErrorCode::NotLoaded, "the kernel needs a loaded image");
         }
@@ -123,22 +123,22 @@ namespace bkrnl
             disc = std::make_unique<HostVolume>(kernel.Options.DiscRoot, HostVolume::Layout::ReadOnlyFolder);
         }
         kernel.Names.initialize(kernel.Memory.data(), std::move(disc), kernel.Options.StorageRoot);
-        auto callbacks = recompiler.setExecutionCallbacks({
+        auto callbacks = recompiler.SetExecutionCallbacks({
             .StopRequested = [&kernel]
         {
             kernel.DPCs.stop();
             kernel.Dispatch.wakeAll();
             kernel.Threads.onStopRequested();
         },
-            .ThreadStopped = [&kernel](const bjit::StopInfo& stop)
+            .ThreadStopped = [&kernel](const bjit::guest::StopInfo& stop)
         {
             kernel.Threads.onThreadStopped(stop);
         },
-            .ThreadAttached = [&kernel](bjit::ThreadID id)
+            .ThreadAttached = [&kernel](bjit::guest::ThreadID id)
         {
             return kernel.Threads.onThreadAttached(id);
         },
-            .ThreadDetached = [&kernel](bjit::ThreadID id)
+            .ThreadDetached = [&kernel](bjit::guest::ThreadID id)
         {
             kernel.Threads.onThreadDetached(id);
         },
@@ -188,14 +188,14 @@ namespace bkrnl
         {
             return;
         }
-        bjit::Recompiler& recompiler = m_State->Recompiler;
-        recompiler.requestStop();
-        static_cast<void>(recompiler.waitForStop());
-        static_cast<void>(recompiler.setExecutionCallbacks({}));
+        bjit::guest::Machine& recompiler = m_State->Recompiler;
+        recompiler.RequestStop();
+        static_cast<void>(recompiler.WaitForStop());
+        static_cast<void>(recompiler.SetExecutionCallbacks({}));
         m_State.reset();
     }
 
-    bjit::Address Kernel::allocateContiguous(std::uint32_t size, std::uint32_t alignment)
+    bjit::guest::Address Kernel::allocateContiguous(std::uint32_t size, std::uint32_t alignment)
     {
         if (alignment & (alignment - 1))
         {
@@ -204,17 +204,17 @@ namespace bkrnl
         return m_State->Memory.contiguous().allocate(size, 0, 0xFFFFFFFF, alignment, memory::ReadWrite);
     }
 
-    void Kernel::freeContiguous(bjit::Address address) noexcept
+    void Kernel::freeContiguous(bjit::guest::Address address) noexcept
     {
         m_State->Memory.contiguous().free(address);
     }
 
-    bjit::Address Kernel::allocatePool(std::uint32_t size)
+    bjit::guest::Address Kernel::allocatePool(std::uint32_t size)
     {
         return m_State->Memory.pool().allocate(size);
     }
 
-    void Kernel::freePool(bjit::Address address) noexcept
+    void Kernel::freePool(bjit::guest::Address address) noexcept
     {
         m_State->Memory.pool().free(address);
     }
@@ -230,7 +230,7 @@ namespace bkrnl
         return true;
     }
 
-    void Kernel::setEventObject(bjit::Address event)
+    void Kernel::setEventObject(bjit::guest::Address event)
     {
         m_State->Dispatch.setEvent(event);
     }
@@ -247,16 +247,16 @@ namespace bkrnl
 
     Result<void> Kernel::start()
     {
-        const bjit::XBEImage& image = *m_State->Recompiler.image();
+        const bjit::xbe::File& image = *m_State->Recompiler.GetExecutable();
         std::uint32_t tlsSize = 0;
-        if (const auto& tls = image.tlsDirectory())
+        if (const auto& tls = image.GetTLSDirectory())
         {
             const std::uint64_t data = std::uint64_t(tls->DataEnd) - tls->DataStart + tls->ZeroFillSize;
             tlsSize = static_cast<std::uint32_t>((data + s_TLSAlignment - 1) / s_TLSAlignment * s_TLSAlignment) + s_TLSReserve;
         }
         m_State->Threads.setTLSSize(tlsSize);
         const ThreadParameters parameters{
-            .StackSize = std::max(image.stackCommit(), s_MinimumStackSize),
+            .StackSize = std::max(image.GetStackCommit(), s_MinimumStackSize),
             .TLSSize = tlsSize,
             .ExtensionSize = 0,
             .UniqueID = m_State->Threads.nextUniqueID(),
@@ -266,7 +266,7 @@ namespace bkrnl
         {
             return dpcs;
         }
-        auto thread = m_State->Threads.create(parameters, image.entryPoint(), {}, false);
+        auto thread = m_State->Threads.create(parameters, image.GetEntryPoint(), {}, false);
         if (!thread)
         {
             return std::unexpected(std::move(thread.error()));

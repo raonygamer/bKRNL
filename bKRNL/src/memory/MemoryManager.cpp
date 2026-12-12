@@ -31,8 +31,8 @@ namespace bkrnl
 
         // The GPU's instance memory: the top of RAM, set aside at boot.
         constexpr std::uint32_t s_InstanceMemorySize = 0x10000;
-        constexpr bjit::Address s_PhysicalEnd = space::PhysicalBase + space::PhysicalSize;
-        constexpr bjit::Address s_ContiguousBase = space::PhysicalBase + space::KernelDataSize;
+        constexpr bjit::guest::Address s_PhysicalEnd = space::PhysicalBase + space::PhysicalSize;
+        constexpr bjit::guest::Address s_ContiguousBase = space::PhysicalBase + space::KernelDataSize;
 
         // MM_STATISTICS.
         struct MemoryStatistics
@@ -51,7 +51,7 @@ namespace bkrnl
         static_assert(sizeof(MemoryStatistics) == 0x24);
     }
 
-    void MemoryManager::logContiguous(std::uint32_t size, bjit::Address address) const
+    void MemoryManager::logContiguous(std::uint32_t size, bjit::guest::Address address) const
     {
         if (address != 0)
         {
@@ -63,7 +63,7 @@ namespace bkrnl
         }
     }
 
-    MemoryManager::MemoryManager(bjit::Recompiler& recompiler, const Log& log) :
+    MemoryManager::MemoryManager(bjit::guest::Machine& recompiler, const Log& log) :
         m_Recompiler(recompiler),
         m_Log(log),
         m_Physical(space::PhysicalSize / space::PageSize),
@@ -95,62 +95,62 @@ namespace bkrnl
         {
             return bjit::fail(bjit::ErrorCode::OutOfMemory, "cannot set aside the GPU instance memory");
         }
-        const bjit::XBEImage& image = *m_Recompiler.image();
-        m_Virtual.addImage(image.baseAddress(), image.imageSize());
+        const bjit::xbe::File& image = *m_Recompiler.GetExecutable();
+        m_Virtual.addImage(image.GetBaseAddress(), image.GetImageSize());
         return {};
     }
 
     void MemoryManager::bindExports(ExportTable& exports)
     {
-        using bjit::CallFrame;
-        using bjit::CallingConvention;
+        using bjit::guest::CallFrame;
+        using bjit::guest::CallingConvention;
 
         // PVOID ExAllocatePoolWithTag(SIZE_T NumberOfBytes, ULONG Tag)
         exports.bind(ordinal::ExAllocatePoolWithTag, CallingConvention::Stdcall, 2, [this](CallFrame& frame)
         {
-            frame.returns(m_Pool.allocate(frame.argument(0)));
+            frame.SetResult(m_Pool.allocate(frame.GetArgument(0)));
         });
         // VOID ExFreePool(PVOID P)
         exports.bind(ordinal::ExFreePool, CallingConvention::Stdcall, 1, [this](CallFrame& frame)
         {
-            m_Pool.free(frame.argument(0));
+            m_Pool.free(frame.GetArgument(0));
         });
         // ULONG ExQueryPoolBlockSize(PVOID PoolBlock)
         exports.bind(ordinal::ExQueryPoolBlockSize, CallingConvention::Stdcall, 1, [this](CallFrame& frame)
         {
-            frame.returns(m_Pool.blockSize(frame.argument(0)));
+            frame.SetResult(m_Pool.blockSize(frame.GetArgument(0)));
         });
 
         // PVOID MmAllocateContiguousMemory(SIZE_T NumberOfBytes)
         exports.bind(ordinal::MmAllocateContiguousMemory, CallingConvention::Stdcall, 1, [this](CallFrame& frame)
         {
-            const bjit::Address address = m_Contiguous.allocate(frame.argument(0), 0, 0xFFFFFFFF, 0, memory::ReadWrite);
-            logContiguous(frame.argument(0), address);
-            frame.returns(address);
+            const bjit::guest::Address address = m_Contiguous.allocate(frame.GetArgument(0), 0, 0xFFFFFFFF, 0, memory::ReadWrite);
+            logContiguous(frame.GetArgument(0), address);
+            frame.SetResult(address);
         });
         // PVOID MmAllocateContiguousMemoryEx(SIZE_T NumberOfBytes, ULONG_PTR LowestAcceptableAddress,
         //     ULONG_PTR HighestAcceptableAddress, ULONG_PTR Alignment, ULONG ProtectionType)
         exports.bind(ordinal::MmAllocateContiguousMemoryEx, CallingConvention::Stdcall, 5, [this](CallFrame& frame)
         {
-            const std::uint32_t protect = frame.argument(4);
-            const bjit::Address address = memory::isValidProtect(protect) ? m_Contiguous.allocate(frame.argument(0), frame.argument(1), frame.argument(2), frame.argument(3), protect) : 0;
-            logContiguous(frame.argument(0), address);
-            frame.returns(address);
+            const std::uint32_t protect = frame.GetArgument(4);
+            const bjit::guest::Address address = memory::isValidProtect(protect) ? m_Contiguous.allocate(frame.GetArgument(0), frame.GetArgument(1), frame.GetArgument(2), frame.GetArgument(3), protect) : 0;
+            logContiguous(frame.GetArgument(0), address);
+            frame.SetResult(address);
         });
         // VOID MmFreeContiguousMemory(PVOID BaseAddress)
         exports.bind(ordinal::MmFreeContiguousMemory, CallingConvention::Stdcall, 1, [this](CallFrame& frame)
         {
-            m_Contiguous.free(frame.argument(0));
-            m_Log.print(LogCategory::Memory, "contiguous free 0x{:08X}", frame.argument(0));
+            m_Contiguous.free(frame.GetArgument(0));
+            m_Log.print(LogCategory::Memory, "contiguous free 0x{:08X}", frame.GetArgument(0));
         });
         // PVOID MmClaimGpuInstanceMemory(SIZE_T NumberOfBytes, SIZE_T* NumberOfPaddingBytes)
         exports.bind(ordinal::MmClaimGpuInstanceMemory, CallingConvention::Stdcall, 2, [](CallFrame& frame)
         {
-            if (const bjit::Address padding = frame.argument(1))
+            if (const bjit::guest::Address padding = frame.GetArgument(1))
             {
-                bjit::store<std::uint32_t>(padding, 0);
+                bjit::guest::Store<std::uint32_t>(padding, 0);
             }
-            frame.returns(s_PhysicalEnd);
+            frame.SetResult(s_PhysicalEnd);
         });
         // ULONG_PTR MmGetPhysicalAddress(PVOID BaseAddress)
         exports.bind(ordinal::MmGetPhysicalAddress, CallingConvention::Stdcall, 1, [](CallFrame& frame)
@@ -158,18 +158,18 @@ namespace bkrnl
             // Only the physical window and its write-combined view have physical addresses;
             // elsewhere hardware that would use them is not emulated, so the address passes
             // through unchanged.
-            const bjit::Address address = frame.argument(0);
+            const bjit::guest::Address address = frame.GetArgument(0);
             if (address >= space::PhysicalBase && address < s_PhysicalEnd)
             {
-                frame.returns(address - space::PhysicalBase);
+                frame.SetResult(address - space::PhysicalBase);
             }
             else if (address >= space::WriteCombinedBase && address - space::WriteCombinedBase < space::PhysicalSize)
             {
-                frame.returns(address - space::WriteCombinedBase);
+                frame.SetResult(address - space::WriteCombinedBase);
             }
             else
             {
-                frame.returns(address);
+                frame.SetResult(address);
             }
         });
         // VOID MmLockUnlockBufferPages(PVOID BaseAddress, SIZE_T NumberOfBytes, BOOLEAN UnlockPages)
@@ -188,7 +188,7 @@ namespace bkrnl
         // ULONG MmQueryAddressProtect(PVOID VirtualAddress)
         exports.bind(ordinal::MmQueryAddressProtect, CallingConvention::Stdcall, 1, [this](CallFrame& frame)
         {
-            const bjit::Address address = frame.argument(0);
+            const bjit::guest::Address address = frame.GetArgument(0);
             std::uint32_t protect = 0;
             if (m_Contiguous.contains(address))
             {
@@ -202,43 +202,43 @@ namespace bkrnl
             {
                 m_Virtual.protectAt(address, protect);
             }
-            frame.returns(protect);
+            frame.SetResult(protect);
         });
         // SIZE_T MmQueryAllocationSize(PVOID BaseAddress)
         exports.bind(ordinal::MmQueryAllocationSize, CallingConvention::Stdcall, 1, [this](CallFrame& frame)
         {
-            const bjit::Address address = frame.argument(0);
+            const bjit::guest::Address address = frame.GetArgument(0);
             std::uint32_t size = 0;
             std::uint32_t protect = 0;
             if (!m_Contiguous.query(address, size, protect))
             {
                 m_Virtual.allocationSize(address, size);
             }
-            frame.returns(size);
+            frame.SetResult(size);
         });
         // VOID MmQueryStatistics(PMM_STATISTICS MemoryStatistics)
         exports.bind(ordinal::MmQueryStatistics, CallingConvention::Stdcall, 1, [this](CallFrame& frame)
         {
-            const bjit::Address out = frame.argument(0);
-            if (out == 0 || bjit::load<std::uint32_t>(out) != sizeof(MemoryStatistics))
+            const bjit::guest::Address out = frame.GetArgument(0);
+            if (out == 0 || bjit::guest::Load<std::uint32_t>(out) != sizeof(MemoryStatistics))
             {
-                frame.returns(status::InvalidParameter);
+                frame.SetResult(status::InvalidParameter);
                 return;
             }
             MemoryStatistics statistics{};
             statistics.Length = sizeof(MemoryStatistics);
             statistics.TotalPhysicalPages = m_Physical.totalPages();
             statistics.AvailablePages = m_Physical.availablePages();
-            bjit::store(out, statistics);
-            frame.returns(status::Success);
+            bjit::guest::Store(out, statistics);
+            frame.SetResult(status::Success);
         });
         // VOID MmSetAddressProtect(PVOID BaseAddress, ULONG NumberOfBytes, ULONG NewProtect)
         exports.bind(ordinal::MmSetAddressProtect, CallingConvention::Stdcall, 3, [this](CallFrame& frame)
         {
-            const bjit::Address address = frame.argument(0);
-            if (!m_Contiguous.setProtect(address, frame.argument(2)))
+            const bjit::guest::Address address = frame.GetArgument(0);
+            if (!m_Contiguous.setProtect(address, frame.GetArgument(2)))
             {
-                m_Virtual.setProtect(address, frame.argument(1), frame.argument(2));
+                m_Virtual.setProtect(address, frame.GetArgument(1), frame.GetArgument(2));
             }
         });
 
@@ -246,49 +246,49 @@ namespace bkrnl
         //     PSIZE_T RegionSize, ULONG AllocationType, ULONG Protect)
         exports.bind(ordinal::NtAllocateVirtualMemory, CallingConvention::Stdcall, 5, [this](CallFrame& frame)
         {
-            const bjit::Address baseOut = frame.argument(0);
-            const bjit::Address sizeOut = frame.argument(2);
-            bjit::Address base = bjit::load<bjit::Address>(baseOut);
-            std::uint32_t size = bjit::load<std::uint32_t>(sizeOut);
-            const std::uint32_t result = m_Virtual.allocate(base, size, frame.argument(3), frame.argument(4));
+            const bjit::guest::Address baseOut = frame.GetArgument(0);
+            const bjit::guest::Address sizeOut = frame.GetArgument(2);
+            bjit::guest::Address base = bjit::guest::Load<bjit::guest::Address>(baseOut);
+            std::uint32_t size = bjit::guest::Load<std::uint32_t>(sizeOut);
+            const std::uint32_t result = m_Virtual.allocate(base, size, frame.GetArgument(3), frame.GetArgument(4));
             if (result == status::Success)
             {
-                bjit::store(baseOut, base);
-                bjit::store(sizeOut, size);
-                m_Log.print(LogCategory::Memory, "virtual {} 0x{:08X}, {} KB, type 0x{:X}, protect 0x{:X}", (frame.argument(3) & memory::Commit) != 0 ? "commit" : "reserve", base, size / 1024, frame.argument(3), frame.argument(4));
+                bjit::guest::Store(baseOut, base);
+                bjit::guest::Store(sizeOut, size);
+                m_Log.print(LogCategory::Memory, "virtual {} 0x{:08X}, {} KB, type 0x{:X}, protect 0x{:X}", (frame.GetArgument(3) & memory::Commit) != 0 ? "commit" : "reserve", base, size / 1024, frame.GetArgument(3), frame.GetArgument(4));
             }
             else
             {
                 m_Log.print(LogCategory::Memory, "virtual alloc failed 0x{:08X}, {} KB, status 0x{:08X}", base, size / 1024, result);
             }
-            frame.returns(result);
+            frame.SetResult(result);
         });
         // NTSTATUS NtFreeVirtualMemory(PVOID* BaseAddress, PSIZE_T RegionSize, ULONG FreeType)
         exports.bind(ordinal::NtFreeVirtualMemory, CallingConvention::Stdcall, 3, [this](CallFrame& frame)
         {
-            const bjit::Address baseOut = frame.argument(0);
-            const bjit::Address sizeOut = frame.argument(1);
-            bjit::Address base = bjit::load<bjit::Address>(baseOut);
-            std::uint32_t size = bjit::load<std::uint32_t>(sizeOut);
-            const std::uint32_t result = m_Virtual.free(base, size, frame.argument(2));
+            const bjit::guest::Address baseOut = frame.GetArgument(0);
+            const bjit::guest::Address sizeOut = frame.GetArgument(1);
+            bjit::guest::Address base = bjit::guest::Load<bjit::guest::Address>(baseOut);
+            std::uint32_t size = bjit::guest::Load<std::uint32_t>(sizeOut);
+            const std::uint32_t result = m_Virtual.free(base, size, frame.GetArgument(2));
             if (result == status::Success)
             {
-                bjit::store(baseOut, base);
-                bjit::store(sizeOut, size);
-                m_Log.print(LogCategory::Memory, "virtual {} 0x{:08X}, {} KB", (frame.argument(2) & memory::Release) != 0 ? "release" : "decommit", base, size / 1024);
+                bjit::guest::Store(baseOut, base);
+                bjit::guest::Store(sizeOut, size);
+                m_Log.print(LogCategory::Memory, "virtual {} 0x{:08X}, {} KB", (frame.GetArgument(2) & memory::Release) != 0 ? "release" : "decommit", base, size / 1024);
             }
-            frame.returns(result);
+            frame.SetResult(result);
         });
         // NTSTATUS NtQueryVirtualMemory(PVOID BaseAddress, PMEMORY_BASIC_INFORMATION Buffer)
         exports.bind(ordinal::NtQueryVirtualMemory, CallingConvention::Stdcall, 2, [this](CallFrame& frame)
         {
             MemoryInformation information{};
-            const std::uint32_t result = m_Virtual.query(frame.argument(0), information);
+            const std::uint32_t result = m_Virtual.query(frame.GetArgument(0), information);
             if (result == status::Success)
             {
-                bjit::store(frame.argument(1), information);
+                bjit::guest::Store(frame.GetArgument(1), information);
             }
-            frame.returns(result);
+            frame.SetResult(result);
         });
     }
 }

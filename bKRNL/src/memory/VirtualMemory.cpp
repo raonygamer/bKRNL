@@ -20,7 +20,7 @@ namespace bkrnl
         return access != 0 && (access & (access - 1)) == 0 && access <= 0x80;
     }
 
-    VirtualMemory::VirtualMemory(bjit::Recompiler& recompiler, PhysicalMemory& physical) :
+    VirtualMemory::VirtualMemory(bjit::guest::Machine& recompiler, PhysicalMemory& physical) :
         m_Recompiler(recompiler),
         m_Physical(physical),
         m_Space(space::UserBase, (space::UserEnd - space::UserBase) / space::PageSize)
@@ -33,14 +33,14 @@ namespace bkrnl
         {
             if (region.Type != memory::Image)
             {
-                static_cast<void>(m_Recompiler.releaseGuestMemory(base));
+                static_cast<void>(m_Recompiler.ReleaseMemory(base));
             }
         }
     }
 
-    void VirtualMemory::addImage(bjit::Address base, std::uint32_t size)
+    void VirtualMemory::addImage(bjit::guest::Address base, std::uint32_t size)
     {
-        const bjit::Address start = space::alignDown(base, space::PageSize);
+        const bjit::guest::Address start = space::alignDown(base, space::PageSize);
         const std::uint32_t pages = space::pagesFor(std::uint64_t(base) + size - start);
         std::scoped_lock lock(m_Mutex);
         m_Space.allocateAt(start, pages);
@@ -49,7 +49,7 @@ namespace bkrnl
         static_cast<void>(m_Physical.charge(pages));
     }
 
-    VirtualMemory::RegionMap::iterator VirtualMemory::regionContaining(bjit::Address address)
+    VirtualMemory::RegionMap::iterator VirtualMemory::regionContaining(bjit::guest::Address address)
     {
         auto it = m_Regions.upper_bound(address);
         if (it == m_Regions.begin())
@@ -60,21 +60,21 @@ namespace bkrnl
         return address - it->first < it->second.Pages.size() * space::PageSize ? it : m_Regions.end();
     }
 
-    VirtualMemory::RegionMap::const_iterator VirtualMemory::regionContaining(bjit::Address address) const
+    VirtualMemory::RegionMap::const_iterator VirtualMemory::regionContaining(bjit::guest::Address address) const
     {
         return const_cast<VirtualMemory*>(this)->regionContaining(address);
     }
 
-    std::uint32_t VirtualMemory::reserve(bjit::Address& base, std::uint32_t pages, bool topDown, std::uint32_t protect)
+    std::uint32_t VirtualMemory::reserve(bjit::guest::Address& base, std::uint32_t pages, bool topDown, std::uint32_t protect)
     {
         if (base != 0)
         {
-            const bjit::Address start = space::alignDown(base, space::AllocationGranularity);
+            const bjit::guest::Address start = space::alignDown(base, space::AllocationGranularity);
             if (!m_Space.allocateAt(start, pages))
             {
                 return status::ConflictingAddresses;
             }
-            if (!m_Recompiler.reserveGuestMemoryAt(start, pages * space::PageSize))
+            if (!m_Recompiler.ReserveMemoryAt(start, pages * space::PageSize))
             {
                 m_Space.free(start, pages);
                 return status::ConflictingAddresses;
@@ -90,7 +90,7 @@ namespace bkrnl
                 {
                     return status::NoMemory;
                 }
-                auto reserved = m_Recompiler.reserveGuestMemoryAt(*candidate, pages * space::PageSize);
+                auto reserved = m_Recompiler.ReserveMemoryAt(*candidate, pages * space::PageSize);
                 if (reserved)
                 {
                     base = *candidate;
@@ -108,7 +108,7 @@ namespace bkrnl
         return status::Success;
     }
 
-    std::uint32_t VirtualMemory::commit(bjit::Address regionBase, Region& region, std::uint32_t firstPage, std::uint32_t count, std::uint32_t protect)
+    std::uint32_t VirtualMemory::commit(bjit::guest::Address regionBase, Region& region, std::uint32_t firstPage, std::uint32_t count, std::uint32_t protect)
     {
         const auto first = region.Pages.begin() + firstPage;
         const auto newPages = static_cast<std::uint32_t>(std::count(first, first + count, 0u));
@@ -117,7 +117,7 @@ namespace bkrnl
             return status::NoMemory;
         }
         // Committing committed pages keeps their contents, so the range commits in one call.
-        if (!m_Recompiler.commitGuestMemory(regionBase + firstPage * space::PageSize, count * space::PageSize))
+        if (!m_Recompiler.CommitMemory(regionBase + firstPage * space::PageSize, count * space::PageSize))
         {
             m_Physical.release(newPages);
             return status::NoMemory;
@@ -126,16 +126,16 @@ namespace bkrnl
         return status::Success;
     }
 
-    void VirtualMemory::decommit(bjit::Address regionBase, Region& region, std::uint32_t firstPage, std::uint32_t count)
+    void VirtualMemory::decommit(bjit::guest::Address regionBase, Region& region, std::uint32_t firstPage, std::uint32_t count)
     {
         const auto first = region.Pages.begin() + firstPage;
         const auto committed = static_cast<std::uint32_t>(count - std::count(first, first + count, 0u));
-        static_cast<void>(m_Recompiler.decommitGuestMemory(regionBase + firstPage * space::PageSize, count * space::PageSize));
+        static_cast<void>(m_Recompiler.DecommitMemory(regionBase + firstPage * space::PageSize, count * space::PageSize));
         std::fill(first, first + count, 0u);
         m_Physical.release(committed);
     }
 
-    std::uint32_t VirtualMemory::allocate(bjit::Address& base, std::uint32_t& size, std::uint32_t type, std::uint32_t protect)
+    std::uint32_t VirtualMemory::allocate(bjit::guest::Address& base, std::uint32_t& size, std::uint32_t type, std::uint32_t protect)
     {
         const bool reserving = (type & memory::Reserve) != 0;
         const bool committing = (type & memory::Commit) != 0;
@@ -160,9 +160,9 @@ namespace bkrnl
         std::scoped_lock lock(m_Mutex);
         if (reserving)
         {
-            const bjit::Address start = base == 0 ? 0 : space::alignDown(base, space::AllocationGranularity);
+            const bjit::guest::Address start = base == 0 ? 0 : space::alignDown(base, space::AllocationGranularity);
             const std::uint32_t pages = space::pagesFor(base == 0 ? size : std::uint64_t(base) + size - start);
-            bjit::Address reserved = start;
+            bjit::guest::Address reserved = start;
             if (const std::uint32_t result = reserve(reserved, pages, (type & memory::TopDown) != 0, protect); result != status::Success)
             {
                 return result;
@@ -172,7 +172,7 @@ namespace bkrnl
                 Region& region = m_Regions.at(reserved);
                 if (const std::uint32_t result = commit(reserved, region, 0, pages, protect); result != status::Success)
                 {
-                    static_cast<void>(m_Recompiler.releaseGuestMemory(reserved));
+                    static_cast<void>(m_Recompiler.ReleaseMemory(reserved));
                     m_Space.free(reserved, pages);
                     m_Regions.erase(reserved);
                     return result;
@@ -183,7 +183,7 @@ namespace bkrnl
             return status::Success;
         }
 
-        const bjit::Address start = space::alignDown(base, space::PageSize);
+        const bjit::guest::Address start = space::alignDown(base, space::PageSize);
         const std::uint64_t end = space::alignUp(std::uint64_t(base) + size, space::PageSize);
         const auto region = regionContaining(start);
         if (region == m_Regions.end() || region->second.Type == memory::Image)
@@ -205,7 +205,7 @@ namespace bkrnl
         return status::Success;
     }
 
-    std::uint32_t VirtualMemory::free(bjit::Address& base, std::uint32_t& size, std::uint32_t type)
+    std::uint32_t VirtualMemory::free(bjit::guest::Address& base, std::uint32_t& size, std::uint32_t type)
     {
         if (type != memory::Decommit && type != memory::Release)
         {
@@ -229,7 +229,7 @@ namespace bkrnl
                 return status::UnableToFreeVM;
             }
             const auto committed = static_cast<std::uint32_t>(regionPages - std::count(region->second.Pages.begin(), region->second.Pages.end(), 0u));
-            static_cast<void>(m_Recompiler.releaseGuestMemory(region->first));
+            static_cast<void>(m_Recompiler.ReleaseMemory(region->first));
             m_Space.free(region->first, regionPages);
             m_Physical.release(committed);
             m_Regions.erase(region);
@@ -237,7 +237,7 @@ namespace bkrnl
             return status::Success;
         }
 
-        const bjit::Address start = space::alignDown(base, space::PageSize);
+        const bjit::guest::Address start = space::alignDown(base, space::PageSize);
         const std::uint32_t firstPage = (start - region->first) / space::PageSize;
         const std::uint32_t count = size == 0 ? regionPages - firstPage : static_cast<std::uint32_t>((space::alignUp(std::uint64_t(base) + size, space::PageSize) - start) / space::PageSize);
         if (firstPage + count > regionPages)
@@ -250,19 +250,19 @@ namespace bkrnl
         return status::Success;
     }
 
-    std::uint32_t VirtualMemory::query(bjit::Address address, MemoryInformation& information) const
+    std::uint32_t VirtualMemory::query(bjit::guest::Address address, MemoryInformation& information) const
     {
         if (address >= space::UserEnd)
         {
             return status::InvalidParameter;
         }
-        const bjit::Address page = space::alignDown(address, space::PageSize);
+        const bjit::guest::Address page = space::alignDown(address, space::PageSize);
         std::scoped_lock lock(m_Mutex);
         const auto region = regionContaining(page);
         if (region == m_Regions.end())
         {
             const auto next = m_Regions.upper_bound(page);
-            const bjit::Address end = next == m_Regions.end() ? space::UserEnd : next->first;
+            const bjit::guest::Address end = next == m_Regions.end() ? space::UserEnd : next->first;
             information = MemoryInformation{ page, 0, 0, end - page, memory::Free, memory::NoAccess, 0 };
             return status::Success;
         }
@@ -286,7 +286,7 @@ namespace bkrnl
         return status::Success;
     }
 
-    bool VirtualMemory::allocationSize(bjit::Address base, std::uint32_t& size) const
+    bool VirtualMemory::allocationSize(bjit::guest::Address base, std::uint32_t& size) const
     {
         std::scoped_lock lock(m_Mutex);
         const auto region = m_Regions.find(base);
@@ -298,7 +298,7 @@ namespace bkrnl
         return true;
     }
 
-    bool VirtualMemory::protectAt(bjit::Address address, std::uint32_t& protect) const
+    bool VirtualMemory::protectAt(bjit::guest::Address address, std::uint32_t& protect) const
     {
         std::scoped_lock lock(m_Mutex);
         const auto region = regionContaining(address);
@@ -310,7 +310,7 @@ namespace bkrnl
         return true;
     }
 
-    bool VirtualMemory::setProtect(bjit::Address address, std::uint32_t size, std::uint32_t protect)
+    bool VirtualMemory::setProtect(bjit::guest::Address address, std::uint32_t size, std::uint32_t protect)
     {
         std::scoped_lock lock(m_Mutex);
         const auto region = regionContaining(address);

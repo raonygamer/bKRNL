@@ -2,7 +2,7 @@
 
 #include "io/Volume.hpp"
 
-#include <bjit/Memory.hpp>
+#include <bjit/guest/Memory.hpp>
 
 #include <cstdint>
 #include <memory>
@@ -29,7 +29,7 @@ namespace bkrnl
         std::uint32_t Partition;
         std::unique_ptr<Volume> Files;
         // The DEVICE_OBJECT in kernel data that the device's file objects point at.
-        bjit::Address Object;
+        bjit::guest::Address Object;
 
         bool isRaw() const noexcept
         {

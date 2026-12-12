@@ -31,12 +31,12 @@ namespace bkrnl
         // OBJECT_TYPE: the procedures, which titles never call, and the pool tag.
         struct ObjectTypeLayout
         {
-            bjit::Address AllocateProcedure;
-            bjit::Address FreeProcedure;
-            bjit::Address CloseProcedure;
-            bjit::Address DeleteProcedure;
-            bjit::Address ParseProcedure;
-            bjit::Address DefaultObject;
+            bjit::guest::Address AllocateProcedure;
+            bjit::guest::Address FreeProcedure;
+            bjit::guest::Address CloseProcedure;
+            bjit::guest::Address DeleteProcedure;
+            bjit::guest::Address ParseProcedure;
+            bjit::guest::Address DefaultObject;
             std::uint32_t PoolTag;
         };
 
@@ -76,7 +76,7 @@ namespace bkrnl
             m_TypeObjects[i] = data.allocate(sizeof(ObjectTypeLayout), 4);
             ObjectTypeLayout layout{};
             layout.PoolTag = s_PoolTags[i];
-            bjit::store(m_TypeObjects[i], layout);
+            bjit::guest::Store(m_TypeObjects[i], layout);
         }
     }
 
@@ -104,8 +104,8 @@ namespace bkrnl
 
     void ObjectManager::bindExports(ExportTable& exports)
     {
-        using bjit::CallFrame;
-        using bjit::CallingConvention;
+        using bjit::guest::CallFrame;
+        using bjit::guest::CallingConvention;
 
         exports.bindData(ordinal::ExEventObjectType, typeObject(ObjectType::Event));
         exports.bindData(ordinal::ExMutantObjectType, typeObject(ObjectType::Mutant));
@@ -120,63 +120,63 @@ namespace bkrnl
         // NTSTATUS NtClose(HANDLE Handle)
         exports.bind(ordinal::NtClose, CallingConvention::Stdcall, 1, [this](CallFrame& frame)
         {
-            frame.returns(m_Handles.close(frame.argument(0)) ? status::Success : status::InvalidHandle);
+            frame.SetResult(m_Handles.close(frame.GetArgument(0)) ? status::Success : status::InvalidHandle);
         });
         // NTSTATUS NtDuplicateObject(HANDLE SourceHandle, PHANDLE TargetHandle, ULONG Options)
         exports.bind(ordinal::NtDuplicateObject, CallingConvention::Stdcall, 3, [this](CallFrame& frame)
         {
-            const std::uint32_t source = frame.argument(0);
+            const std::uint32_t source = frame.GetArgument(0);
             auto object = reference(source);
             if (!object)
             {
-                frame.returns(status::InvalidHandle);
+                frame.SetResult(status::InvalidHandle);
                 return;
             }
             const std::uint32_t handle = m_Handles.insert(std::move(object));
-            if (frame.argument(2) & s_DuplicateCloseSource)
+            if (frame.GetArgument(2) & s_DuplicateCloseSource)
             {
                 m_Handles.close(source);
             }
-            if (const bjit::Address out = frame.argument(1))
+            if (const bjit::guest::Address out = frame.GetArgument(1))
             {
-                bjit::store(out, handle);
+                bjit::guest::Store(out, handle);
             }
-            frame.returns(status::Success);
+            frame.SetResult(status::Success);
         });
         // NTSTATUS ObReferenceObjectByHandle(HANDLE Handle, POBJECT_TYPE ObjectType, PVOID* ReturnedObject)
         exports.bind(ordinal::ObReferenceObjectByHandle, CallingConvention::Stdcall, 3, [this](CallFrame& frame)
         {
-            auto object = reference(frame.argument(0));
-            const bjit::Address out = frame.argument(2);
+            auto object = reference(frame.GetArgument(0));
+            const bjit::guest::Address out = frame.GetArgument(2);
             if (!object)
             {
-                bjit::store<bjit::Address>(out, 0);
-                frame.returns(status::InvalidHandle);
+                bjit::guest::Store<bjit::guest::Address>(out, 0);
+                frame.SetResult(status::InvalidHandle);
                 return;
             }
-            const bjit::Address expected = frame.argument(1);
+            const bjit::guest::Address expected = frame.GetArgument(1);
             if (expected != 0 && expected != typeObject(object->type()))
             {
-                bjit::store<bjit::Address>(out, 0);
-                frame.returns(status::ObjectTypeMismatch);
+                bjit::guest::Store<bjit::guest::Address>(out, 0);
+                frame.SetResult(status::ObjectTypeMismatch);
                 return;
             }
-            const bjit::Address body = object->body();
+            const bjit::guest::Address body = object->body();
             {
                 std::scoped_lock lock(m_Mutex);
                 auto& entry = m_PointerReferences[body];
                 entry.first = std::move(object);
                 entry.second++;
             }
-            bjit::store(out, body);
-            frame.returns(status::Success);
+            bjit::guest::Store(out, body);
+            frame.SetResult(status::Success);
         });
         // VOID FASTCALL ObfDereferenceObject(PVOID Object)
         exports.bind(ordinal::ObfDereferenceObject, CallingConvention::Fastcall, 1, [this](CallFrame& frame)
         {
             std::shared_ptr<KernelObject> released;
             std::scoped_lock lock(m_Mutex);
-            const auto it = m_PointerReferences.find(frame.argument(0));
+            const auto it = m_PointerReferences.find(frame.GetArgument(0));
             if (it != m_PointerReferences.end() && --it->second.second == 0)
             {
                 // Destroyed after the lock: an object may release title memory.

@@ -9,30 +9,30 @@ namespace bkrnl
 {
     namespace
     {
-        bjit::Address insertedOf(bjit::Address dpc)
+        bjit::guest::Address insertedOf(bjit::guest::Address dpc)
         {
-            return dpc + static_cast<bjit::Address>(offsetof(layout::KDPC, Inserted));
+            return dpc + static_cast<bjit::guest::Address>(offsetof(layout::KDPC, Inserted));
         }
     }
 
-    bool DPCQueue::insert(bjit::Address dpc, std::uint32_t argument1, std::uint32_t argument2)
+    bool DPCQueue::insert(bjit::guest::Address dpc, std::uint32_t argument1, std::uint32_t argument2)
     {
         {
             std::scoped_lock lock(m_Mutex);
-            if (bjit::load<std::uint8_t>(insertedOf(dpc)) != 0)
+            if (bjit::guest::Load<std::uint8_t>(insertedOf(dpc)) != 0)
             {
                 return false;
             }
-            bjit::store<std::uint8_t>(insertedOf(dpc), 1);
-            bjit::store(dpc + static_cast<bjit::Address>(offsetof(layout::KDPC, SystemArgument1)), argument1);
-            bjit::store(dpc + static_cast<bjit::Address>(offsetof(layout::KDPC, SystemArgument2)), argument2);
+            bjit::guest::Store<std::uint8_t>(insertedOf(dpc), 1);
+            bjit::guest::Store(dpc + static_cast<bjit::guest::Address>(offsetof(layout::KDPC, SystemArgument1)), argument1);
+            bjit::guest::Store(dpc + static_cast<bjit::guest::Address>(offsetof(layout::KDPC, SystemArgument2)), argument2);
             m_Queue.push_back(dpc);
         }
         m_Queued.notify_one();
         return true;
     }
 
-    bool DPCQueue::remove(bjit::Address dpc)
+    bool DPCQueue::remove(bjit::guest::Address dpc)
     {
         std::scoped_lock lock(m_Mutex);
         const auto it = std::find(m_Queue.begin(), m_Queue.end(), dpc);
@@ -41,7 +41,7 @@ namespace bkrnl
             return false;
         }
         m_Queue.erase(it);
-        bjit::store<std::uint8_t>(insertedOf(dpc), 0);
+        bjit::guest::Store<std::uint8_t>(insertedOf(dpc), 0);
         return true;
     }
 
@@ -56,10 +56,10 @@ namespace bkrnl
         {
             return std::nullopt;
         }
-        const bjit::Address dpc = m_Queue.front();
+        const bjit::guest::Address dpc = m_Queue.front();
         m_Queue.pop_front();
-        const auto fields = bjit::load<layout::KDPC>(dpc);
-        bjit::store<std::uint8_t>(insertedOf(dpc), 0);
+        const auto fields = bjit::guest::Load<layout::KDPC>(dpc);
+        bjit::guest::Store<std::uint8_t>(insertedOf(dpc), 0);
         return Entry{ fields.DeferredRoutine, dpc, fields.DeferredContext, fields.SystemArgument1, fields.SystemArgument2 };
     }
 

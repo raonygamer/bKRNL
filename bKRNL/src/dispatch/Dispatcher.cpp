@@ -12,28 +12,28 @@ namespace bkrnl
     {
         using layout::DispatcherType;
 
-        DispatcherType typeOf(bjit::Address object)
+        DispatcherType typeOf(bjit::guest::Address object)
         {
-            return static_cast<DispatcherType>(bjit::load<std::uint8_t>(object));
+            return static_cast<DispatcherType>(bjit::guest::Load<std::uint8_t>(object));
         }
 
-        std::int32_t signalState(bjit::Address object)
+        std::int32_t signalState(bjit::guest::Address object)
         {
-            return bjit::load<std::int32_t>(layout::signalStateOf(object));
+            return bjit::guest::Load<std::int32_t>(layout::signalStateOf(object));
         }
 
-        void setSignalState(bjit::Address object, std::int32_t state)
+        void setSignalState(bjit::guest::Address object, std::int32_t state)
         {
-            bjit::store(layout::signalStateOf(object), state);
+            bjit::guest::Store(layout::signalStateOf(object), state);
         }
 
-        bjit::Address ownerOf(bjit::Address mutant)
+        bjit::guest::Address ownerOf(bjit::guest::Address mutant)
         {
-            return bjit::load<bjit::Address>(mutant + static_cast<bjit::Address>(offsetof(layout::KMUTANT, OwnerThread)));
+            return bjit::guest::Load<bjit::guest::Address>(mutant + static_cast<bjit::guest::Address>(offsetof(layout::KMUTANT, OwnerThread)));
         }
     }
 
-    bool Dispatcher::isSignaled(bjit::Address object, const WaitState& waiter) const
+    bool Dispatcher::isSignaled(bjit::guest::Address object, const WaitState& waiter) const
     {
         if (typeOf(object) == DispatcherType::Mutant)
         {
@@ -42,7 +42,7 @@ namespace bkrnl
         return signalState(object) > 0;
     }
 
-    std::uint32_t Dispatcher::acquire(bjit::Address object, WaitState& waiter)
+    std::uint32_t Dispatcher::acquire(bjit::guest::Address object, WaitState& waiter)
     {
         switch (typeOf(object))
         {
@@ -55,11 +55,11 @@ namespace bkrnl
             return 0;
         case DispatcherType::Mutant: {
             setSignalState(object, signalState(object) - 1);
-            bjit::store(object + static_cast<bjit::Address>(offsetof(layout::KMUTANT, OwnerThread)), waiter.Thread);
-            const auto abandoned = object + static_cast<bjit::Address>(offsetof(layout::KMUTANT, Abandoned));
-            if (bjit::load<std::uint8_t>(abandoned) != 0)
+            bjit::guest::Store(object + static_cast<bjit::guest::Address>(offsetof(layout::KMUTANT, OwnerThread)), waiter.Thread);
+            const auto abandoned = object + static_cast<bjit::guest::Address>(offsetof(layout::KMUTANT, Abandoned));
+            if (bjit::guest::Load<std::uint8_t>(abandoned) != 0)
             {
-                bjit::store<std::uint8_t>(abandoned, 0);
+                bjit::guest::Store<std::uint8_t>(abandoned, 0);
                 return status::Abandoned;
             }
             return 0;
@@ -70,7 +70,7 @@ namespace bkrnl
         }
     }
 
-    std::optional<std::uint32_t> Dispatcher::trySatisfy(std::span<const bjit::Address> objects, bool waitAll, WaitState& waiter)
+    std::optional<std::uint32_t> Dispatcher::trySatisfy(std::span<const bjit::guest::Address> objects, bool waitAll, WaitState& waiter)
     {
         if (!waitAll)
         {
@@ -83,7 +83,7 @@ namespace bkrnl
             }
             return std::nullopt;
         }
-        for (const bjit::Address object : objects)
+        for (const bjit::guest::Address object : objects)
         {
             if (!isSignaled(object, waiter))
             {
@@ -91,7 +91,7 @@ namespace bkrnl
             }
         }
         std::uint32_t abandoned = 0;
-        for (const bjit::Address object : objects)
+        for (const bjit::guest::Address object : objects)
         {
             abandoned |= acquire(object, waiter);
         }
@@ -130,7 +130,7 @@ namespace bkrnl
         waiter.Wake.notify_one();
     }
 
-    void Dispatcher::satisfyWaiters(bjit::Address object)
+    void Dispatcher::satisfyWaiters(bjit::guest::Address object)
     {
         const auto list = m_Waiters.find(object);
         if (list == m_Waiters.end())
@@ -167,16 +167,16 @@ namespace bkrnl
         }
     }
 
-    std::uint32_t Dispatcher::runAPCs(WaitState& waiter, bjit::CallFrame& frame, std::unique_lock<std::mutex>& lock)
+    std::uint32_t Dispatcher::runAPCs(WaitState& waiter, bjit::guest::CallFrame& frame, std::unique_lock<std::mutex>& lock)
     {
         while (!waiter.APCs.empty())
         {
             const UserAPC apc = waiter.APCs.front();
             waiter.APCs.pop_front();
             lock.unlock();
-            const bjit::GuestCallResult result = frame.call(apc.Routine, apc.Arguments);
+            const bjit::guest::CallResult result = frame.Call(apc.Routine, apc.Arguments);
             lock.lock();
-            if (result.Status != bjit::GuestCallStatus::Returned)
+            if (result.Status != bjit::guest::CallStatus::Returned)
             {
                 break;
             }
@@ -184,7 +184,7 @@ namespace bkrnl
         return status::UserAPC;
     }
 
-    std::uint32_t Dispatcher::wait(WaitState& waiter, std::span<const bjit::Address> objects, bool waitAll, std::optional<clock::Deadline> deadline, bjit::CallFrame* frame)
+    std::uint32_t Dispatcher::wait(WaitState& waiter, std::span<const bjit::guest::Address> objects, bool waitAll, std::optional<clock::Deadline> deadline, bjit::guest::CallFrame* frame)
     {
         if (objects.size() > MaximumWaitObjects)
         {
@@ -202,7 +202,7 @@ namespace bkrnl
             {
                 return *satisfied;
             }
-            if (m_Recompiler.stopRequested())
+            if (m_Recompiler.IsStopRequested())
             {
                 return status::Alerted;
             }
@@ -232,7 +232,7 @@ namespace bkrnl
 
             const auto woken = [&]
             {
-                return waiter.Result || (waiter.Alertable && !waiter.APCs.empty()) || m_Recompiler.stopRequested();
+                return waiter.Result || (waiter.Alertable && !waiter.APCs.empty()) || m_Recompiler.IsStopRequested();
             };
             if (deadline)
             {
@@ -263,13 +263,13 @@ namespace bkrnl
         }
     }
 
-    std::uint32_t Dispatcher::delay(WaitState& waiter, clock::Deadline deadline, bjit::CallFrame* frame)
+    std::uint32_t Dispatcher::delay(WaitState& waiter, clock::Deadline deadline, bjit::guest::CallFrame* frame)
     {
         const std::uint32_t result = wait(waiter, {}, false, deadline, frame);
         return result == status::Timeout ? status::Success : result;
     }
 
-    std::int32_t Dispatcher::setEvent(bjit::Address event)
+    std::int32_t Dispatcher::setEvent(bjit::guest::Address event)
     {
         std::scoped_lock lock(m_Lock);
         const std::int32_t previous = signalState(event);
@@ -281,7 +281,7 @@ namespace bkrnl
         return previous;
     }
 
-    std::int32_t Dispatcher::resetEvent(bjit::Address event)
+    std::int32_t Dispatcher::resetEvent(bjit::guest::Address event)
     {
         std::scoped_lock lock(m_Lock);
         const std::int32_t previous = signalState(event);
@@ -289,11 +289,11 @@ namespace bkrnl
         return previous;
     }
 
-    std::uint32_t Dispatcher::releaseSemaphore(bjit::Address semaphore, std::int32_t count, std::int32_t& previous)
+    std::uint32_t Dispatcher::releaseSemaphore(bjit::guest::Address semaphore, std::int32_t count, std::int32_t& previous)
     {
         std::scoped_lock lock(m_Lock);
         previous = signalState(semaphore);
-        const auto limit = bjit::load<std::int32_t>(semaphore + static_cast<bjit::Address>(offsetof(layout::KSEMAPHORE, Limit)));
+        const auto limit = bjit::guest::Load<std::int32_t>(semaphore + static_cast<bjit::guest::Address>(offsetof(layout::KSEMAPHORE, Limit)));
         if (count <= 0 || previous > limit - count)
         {
             return status::SemaphoreLimitExceeded;
@@ -303,7 +303,7 @@ namespace bkrnl
         return status::Success;
     }
 
-    void Dispatcher::signal(bjit::Address object, std::int32_t state)
+    void Dispatcher::signal(bjit::guest::Address object, std::int32_t state)
     {
         std::scoped_lock lock(m_Lock);
         setSignalState(object, state);

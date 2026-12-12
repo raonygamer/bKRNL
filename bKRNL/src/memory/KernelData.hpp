@@ -1,7 +1,7 @@
 #pragma once
 
 #include <bjit/Error.hpp>
-#include <bjit/Recompiler.hpp>
+#include <bjit/guest/Machine.hpp>
 
 #include <cstdint>
 #include <mutex>
@@ -14,7 +14,7 @@ namespace bkrnl
     class KernelData
     {
     public:
-        explicit KernelData(bjit::Recompiler& recompiler) noexcept :
+        explicit KernelData(bjit::guest::Machine& recompiler) noexcept :
             m_Recompiler(recompiler)
         {
         }
@@ -34,13 +34,13 @@ namespace bkrnl
 
         // Zeroed bytes; throws std::bad_alloc when the area is exhausted, which only a bug
         // in the kernel can cause.
-        bjit::Address allocate(std::uint32_t size, std::uint32_t alignment = 8);
+        bjit::guest::Address allocate(std::uint32_t size, std::uint32_t alignment = 8);
 
     private:
-        bjit::Recompiler& m_Recompiler;
+        bjit::guest::Machine& m_Recompiler;
         bool m_Reserved = false;
         bool m_Mirrored = false;
         std::mutex m_Mutex;
-        bjit::Address m_Next = 0;
+        bjit::guest::Address m_Next = 0;
     };
 }

@@ -49,19 +49,19 @@ namespace bkrnl
             constexpr std::uint32_t RtlUnicodeStringToAnsiString = 308;
         }
 
-        std::atomic_ref<std::int32_t> lockCountOf(bjit::Address section)
+        std::atomic_ref<std::int32_t> lockCountOf(bjit::guest::Address section)
         {
-            return std::atomic_ref(*bjit::toPointer<std::int32_t>(section + static_cast<bjit::Address>(offsetof(layout::CriticalSection, LockCount))));
+            return std::atomic_ref(*bjit::guest::ToPointer<std::int32_t>(section + static_cast<bjit::guest::Address>(offsetof(layout::CriticalSection, LockCount))));
         }
 
-        bjit::Address recursionCountOf(bjit::Address section)
+        bjit::guest::Address recursionCountOf(bjit::guest::Address section)
         {
-            return section + static_cast<bjit::Address>(offsetof(layout::CriticalSection, RecursionCount));
+            return section + static_cast<bjit::guest::Address>(offsetof(layout::CriticalSection, RecursionCount));
         }
 
-        bjit::Address owningThreadOf(bjit::Address section)
+        bjit::guest::Address owningThreadOf(bjit::guest::Address section)
         {
-            return section + static_cast<bjit::Address>(offsetof(layout::CriticalSection, OwningThread));
+            return section + static_cast<bjit::guest::Address>(offsetof(layout::CriticalSection, OwningThread));
         }
 
         bool isTrue(std::uint32_t boolean) noexcept
@@ -73,7 +73,7 @@ namespace bkrnl
         class StackArguments final : public FormatArguments
         {
         public:
-            StackArguments(const bjit::CallFrame& frame, std::uint32_t first) noexcept :
+            StackArguments(const bjit::guest::CallFrame& frame, std::uint32_t first) noexcept :
                 m_Frame(frame),
                 m_Next(first)
             {
@@ -81,43 +81,43 @@ namespace bkrnl
 
             std::uint32_t next() override
             {
-                return m_Frame.argument(m_Next++);
+                return m_Frame.GetArgument(m_Next++);
             }
 
         private:
-            const bjit::CallFrame& m_Frame;
+            const bjit::guest::CallFrame& m_Frame;
             std::uint32_t m_Next;
         };
     }
 
-    void RtlExports::enterCriticalSection(bjit::Address section)
+    void RtlExports::enterCriticalSection(bjit::guest::Address section)
     {
-        const bjit::Address thread = m_Threads.current()->ethread();
+        const bjit::guest::Address thread = m_Threads.current()->ethread();
         if (lockCountOf(section).fetch_add(1, std::memory_order_acquire) != -1)
         {
-            if (bjit::load<bjit::Address>(owningThreadOf(section)) == thread)
+            if (bjit::guest::Load<bjit::guest::Address>(owningThreadOf(section)) == thread)
             {
-                bjit::store(recursionCountOf(section), bjit::load<std::int32_t>(recursionCountOf(section)) + 1);
+                bjit::guest::Store(recursionCountOf(section), bjit::guest::Load<std::int32_t>(recursionCountOf(section)) + 1);
                 return;
             }
             // The owner sets the event as it leaves, for one waiter.
-            const bjit::Address event = section;
+            const bjit::guest::Address event = section;
             m_Dispatcher.wait(m_Threads.current()->Wait, std::span(&event, 1), false, std::nullopt, nullptr);
         }
-        bjit::store(owningThreadOf(section), thread);
-        bjit::store<std::int32_t>(recursionCountOf(section), 1);
+        bjit::guest::Store(owningThreadOf(section), thread);
+        bjit::guest::Store<std::int32_t>(recursionCountOf(section), 1);
     }
 
-    void RtlExports::leaveCriticalSection(bjit::Address section)
+    void RtlExports::leaveCriticalSection(bjit::guest::Address section)
     {
-        const auto recursion = bjit::load<std::int32_t>(recursionCountOf(section)) - 1;
-        bjit::store(recursionCountOf(section), recursion);
+        const auto recursion = bjit::guest::Load<std::int32_t>(recursionCountOf(section)) - 1;
+        bjit::guest::Store(recursionCountOf(section), recursion);
         if (recursion != 0)
         {
             lockCountOf(section).fetch_sub(1, std::memory_order_relaxed);
             return;
         }
-        bjit::store<bjit::Address>(owningThreadOf(section), 0);
+        bjit::guest::Store<bjit::guest::Address>(owningThreadOf(section), 0);
         if (lockCountOf(section).fetch_sub(1, std::memory_order_release) > 0)
         {
             m_Dispatcher.setEvent(section);
@@ -126,10 +126,10 @@ namespace bkrnl
 
     // NTSTATUS RtlAnsiStringToUnicodeString(PUNICODE_STRING DestinationString, PSTRING
     //     SourceString, BOOLEAN AllocateDestinationString)
-    std::uint32_t RtlExports::ansiToUnicode(bjit::Address destination, bjit::Address source, bool allocate)
+    std::uint32_t RtlExports::ansiToUnicode(bjit::guest::Address destination, bjit::guest::Address source, bool allocate)
     {
-        const auto from = bjit::load<layout::ANSI_STRING>(source);
-        auto to = bjit::load<layout::UNICODE_STRING>(destination);
+        const auto from = bjit::guest::Load<layout::ANSI_STRING>(source);
+        auto to = bjit::guest::Load<layout::UNICODE_STRING>(destination);
         const std::uint32_t bytes = std::uint32_t(from.Length) * 2;
         if (bytes + 2 > 0xFFFF)
         {
@@ -148,26 +148,26 @@ namespace bkrnl
         {
             return status::BufferOverflow;
         }
-        const auto* chars = bjit::toPointer<const std::uint8_t>(from.Buffer);
+        const auto* chars = bjit::guest::ToPointer<const std::uint8_t>(from.Buffer);
         for (std::uint32_t i = 0; i < from.Length; i++)
         {
-            bjit::store<std::uint16_t>(to.Buffer + i * 2, chars[i]);
+            bjit::guest::Store<std::uint16_t>(to.Buffer + i * 2, chars[i]);
         }
         if (to.MaximumLength >= bytes + 2)
         {
-            bjit::store<std::uint16_t>(to.Buffer + bytes, 0);
+            bjit::guest::Store<std::uint16_t>(to.Buffer + bytes, 0);
         }
         to.Length = static_cast<std::uint16_t>(bytes);
-        bjit::store(destination, to);
+        bjit::guest::Store(destination, to);
         return status::Success;
     }
 
     // NTSTATUS RtlUnicodeStringToAnsiString(PSTRING DestinationString, PUNICODE_STRING
     //     SourceString, BOOLEAN AllocateDestinationString)
-    std::uint32_t RtlExports::unicodeToANSI(bjit::Address destination, bjit::Address source, bool allocate)
+    std::uint32_t RtlExports::unicodeToANSI(bjit::guest::Address destination, bjit::guest::Address source, bool allocate)
     {
-        const auto from = bjit::load<layout::UNICODE_STRING>(source);
-        auto to = bjit::load<layout::ANSI_STRING>(destination);
+        const auto from = bjit::guest::Load<layout::UNICODE_STRING>(source);
+        auto to = bjit::guest::Load<layout::ANSI_STRING>(destination);
         std::uint32_t length = from.Length / 2;
         std::uint32_t result = status::Success;
         if (allocate)
@@ -189,98 +189,98 @@ namespace bkrnl
             length = to.MaximumLength - 1u;
             result = status::BufferOverflow;
         }
-        auto* chars = bjit::toPointer<std::uint8_t>(to.Buffer);
+        auto* chars = bjit::guest::ToPointer<std::uint8_t>(to.Buffer);
         for (std::uint32_t i = 0; i < length; i++)
         {
-            const auto c = bjit::load<std::uint16_t>(from.Buffer + i * 2);
+            const auto c = bjit::guest::Load<std::uint16_t>(from.Buffer + i * 2);
             chars[i] = c < 0x100 ? static_cast<std::uint8_t>(c) : '?';
         }
         chars[length] = 0;
-        bjit::GuestWrites::note(to.Buffer, length + 1);
+        bjit::guest::WriteMarks::Note(to.Buffer, length + 1);
         to.Length = static_cast<std::uint16_t>(length);
-        bjit::store(destination, to);
+        bjit::guest::Store(destination, to);
         return result;
     }
 
     void RtlExports::bind(ExportTable& exports)
     {
-        using bjit::CallFrame;
-        using bjit::CallingConvention;
+        using bjit::guest::CallFrame;
+        using bjit::guest::CallingConvention;
 
         // VOID RtlInitializeCriticalSection(PRTL_CRITICAL_SECTION CriticalSection)
         exports.bind(ordinal::RtlInitializeCriticalSection, CallingConvention::Stdcall, 1, [](CallFrame& frame)
         {
-            const bjit::Address section = frame.argument(0);
-            const bjit::Address waitList = section + static_cast<bjit::Address>(offsetof(layout::DispatcherHeader, WaitListHead));
-            bjit::store(section, layout::CriticalSection{
-                                     .Event = { static_cast<std::uint8_t>(layout::DispatcherType::SynchronizationEvent), 0, sizeof(layout::KEVENT) / 4, 0, 0, { waitList, waitList } },
-                                     .LockCount = -1,
-                                     .RecursionCount = 0,
-                                     .OwningThread = 0,
-                                 });
+            const bjit::guest::Address section = frame.GetArgument(0);
+            const bjit::guest::Address waitList = section + static_cast<bjit::guest::Address>(offsetof(layout::DispatcherHeader, WaitListHead));
+            bjit::guest::Store(section, layout::CriticalSection{
+                                            .Event = { static_cast<std::uint8_t>(layout::DispatcherType::SynchronizationEvent), 0, sizeof(layout::KEVENT) / 4, 0, 0, { waitList, waitList } },
+                                            .LockCount = -1,
+                                            .RecursionCount = 0,
+                                            .OwningThread = 0,
+                                        });
         });
         // VOID RtlEnterCriticalSection(PRTL_CRITICAL_SECTION CriticalSection)
         exports.bind(ordinal::RtlEnterCriticalSection, CallingConvention::Stdcall, 1, [this](CallFrame& frame)
         {
-            enterCriticalSection(frame.argument(0));
+            enterCriticalSection(frame.GetArgument(0));
         });
         // VOID RtlLeaveCriticalSection(PRTL_CRITICAL_SECTION CriticalSection)
         exports.bind(ordinal::RtlLeaveCriticalSection, CallingConvention::Stdcall, 1, [this](CallFrame& frame)
         {
-            leaveCriticalSection(frame.argument(0));
+            leaveCriticalSection(frame.GetArgument(0));
         });
         // BOOLEAN RtlTryEnterCriticalSection(PRTL_CRITICAL_SECTION CriticalSection)
         exports.bind(ordinal::RtlTryEnterCriticalSection, CallingConvention::Stdcall, 1, [this](CallFrame& frame)
         {
-            const bjit::Address section = frame.argument(0);
-            const bjit::Address thread = m_Threads.current()->ethread();
+            const bjit::guest::Address section = frame.GetArgument(0);
+            const bjit::guest::Address thread = m_Threads.current()->ethread();
             std::int32_t expected = -1;
             if (lockCountOf(section).compare_exchange_strong(expected, 0, std::memory_order_acquire))
             {
-                bjit::store(owningThreadOf(section), thread);
-                bjit::store<std::int32_t>(recursionCountOf(section), 1);
-                frame.returns(1);
+                bjit::guest::Store(owningThreadOf(section), thread);
+                bjit::guest::Store<std::int32_t>(recursionCountOf(section), 1);
+                frame.SetResult(1);
             }
-            else if (bjit::load<bjit::Address>(owningThreadOf(section)) == thread)
+            else if (bjit::guest::Load<bjit::guest::Address>(owningThreadOf(section)) == thread)
             {
                 lockCountOf(section).fetch_add(1, std::memory_order_relaxed);
-                bjit::store(recursionCountOf(section), bjit::load<std::int32_t>(recursionCountOf(section)) + 1);
-                frame.returns(1);
+                bjit::guest::Store(recursionCountOf(section), bjit::guest::Load<std::int32_t>(recursionCountOf(section)) + 1);
+                frame.SetResult(1);
             }
             else
             {
-                frame.returns(0);
+                frame.SetResult(0);
             }
         });
 
         // VOID RtlInitAnsiString(PANSI_STRING DestinationString, PCSZ SourceString)
         exports.bind(ordinal::RtlInitAnsiString, CallingConvention::Stdcall, 2, [](CallFrame& frame)
         {
-            const bjit::Address source = frame.argument(1);
+            const bjit::guest::Address source = frame.GetArgument(1);
             layout::ANSI_STRING string{ 0, 0, source };
             if (source != 0)
             {
-                const std::size_t length = std::min<std::size_t>(std::strlen(bjit::toPointer<const char>(source)), 0xFFFE);
+                const std::size_t length = std::min<std::size_t>(std::strlen(bjit::guest::ToPointer<const char>(source)), 0xFFFE);
                 string.Length = static_cast<std::uint16_t>(length);
                 string.MaximumLength = static_cast<std::uint16_t>(length + 1);
             }
-            bjit::store(frame.argument(0), string);
+            bjit::guest::Store(frame.GetArgument(0), string);
         });
         // BOOLEAN RtlEqualString(PSTRING String1, PSTRING String2, BOOLEAN CaseInSensitive)
         exports.bind(ordinal::RtlEqualString, CallingConvention::Stdcall, 3, [](CallFrame& frame)
         {
-            const auto first = bjit::load<layout::ANSI_STRING>(frame.argument(0));
-            const auto second = bjit::load<layout::ANSI_STRING>(frame.argument(1));
+            const auto first = bjit::guest::Load<layout::ANSI_STRING>(frame.GetArgument(0));
+            const auto second = bjit::guest::Load<layout::ANSI_STRING>(frame.GetArgument(1));
             if (first.Length != second.Length)
             {
-                frame.returns(0);
+                frame.SetResult(0);
                 return;
             }
-            const auto* a = bjit::toPointer<const unsigned char>(first.Buffer);
-            const auto* b = bjit::toPointer<const unsigned char>(second.Buffer);
-            if (!isTrue(frame.argument(2)))
+            const auto* a = bjit::guest::ToPointer<const unsigned char>(first.Buffer);
+            const auto* b = bjit::guest::ToPointer<const unsigned char>(second.Buffer);
+            if (!isTrue(frame.GetArgument(2)))
             {
-                frame.returns(std::memcmp(a, b, first.Length) == 0 ? 1 : 0);
+                frame.SetResult(std::memcmp(a, b, first.Length) == 0 ? 1 : 0);
                 return;
             }
             const auto upper = [](unsigned char c)
@@ -291,64 +291,64 @@ namespace bkrnl
             {
                 return upper(x) == upper(y);
             });
-            frame.returns(equal ? 1 : 0);
+            frame.SetResult(equal ? 1 : 0);
         });
         exports.bind(ordinal::RtlAnsiStringToUnicodeString, CallingConvention::Stdcall, 3, [this](CallFrame& frame)
         {
-            frame.returns(ansiToUnicode(frame.argument(0), frame.argument(1), isTrue(frame.argument(2))));
+            frame.SetResult(ansiToUnicode(frame.GetArgument(0), frame.GetArgument(1), isTrue(frame.GetArgument(2))));
         });
         exports.bind(ordinal::RtlUnicodeStringToAnsiString, CallingConvention::Stdcall, 3, [this](CallFrame& frame)
         {
-            frame.returns(unicodeToANSI(frame.argument(0), frame.argument(1), isTrue(frame.argument(2))));
+            frame.SetResult(unicodeToANSI(frame.GetArgument(0), frame.GetArgument(1), isTrue(frame.GetArgument(2))));
         });
 
         // SIZE_T RtlCompareMemoryUlong(PVOID Source, SIZE_T Length, ULONG Pattern): the bytes
         // that match, counted in whole ULONGs.
         exports.bind(ordinal::RtlCompareMemoryUlong, CallingConvention::Stdcall, 3, [](CallFrame& frame)
         {
-            const bjit::Address source = frame.argument(0);
-            const std::uint32_t count = frame.argument(1) / 4;
-            const std::uint32_t pattern = frame.argument(2);
+            const bjit::guest::Address source = frame.GetArgument(0);
+            const std::uint32_t count = frame.GetArgument(1) / 4;
+            const std::uint32_t pattern = frame.GetArgument(2);
             std::uint32_t matched = 0;
-            while (matched < count && bjit::load<std::uint32_t>(source + matched * 4) == pattern)
+            while (matched < count && bjit::guest::Load<std::uint32_t>(source + matched * 4) == pattern)
             {
                 matched++;
             }
-            frame.returns(matched * 4);
+            frame.SetResult(matched * 4);
         });
         // ULONG RtlNtStatusToDosError(NTSTATUS Status)
         exports.bind(ordinal::RtlNtStatusToDosError, CallingConvention::Stdcall, 1, [](CallFrame& frame)
         {
-            frame.returns(dosErrorOf(frame.argument(0)));
+            frame.SetResult(dosErrorOf(frame.GetArgument(0)));
         });
 
         // BOOLEAN RtlTimeFieldsToTime(PTIME_FIELDS TimeFields, PLARGE_INTEGER Time)
         exports.bind(ordinal::RtlTimeFieldsToTime, CallingConvention::Stdcall, 2, [](CallFrame& frame)
         {
-            const auto time = timeOf(bjit::load<TimeFields>(frame.argument(0)));
+            const auto time = timeOf(bjit::guest::Load<TimeFields>(frame.GetArgument(0)));
             if (time)
             {
-                bjit::store(frame.argument(1), *time);
+                bjit::guest::Store(frame.GetArgument(1), *time);
             }
-            frame.returns(time ? 1 : 0);
+            frame.SetResult(time ? 1 : 0);
         });
         // VOID RtlTimeToTimeFields(PLARGE_INTEGER Time, PTIME_FIELDS TimeFields)
         exports.bind(ordinal::RtlTimeToTimeFields, CallingConvention::Stdcall, 2, [](CallFrame& frame)
         {
-            bjit::store(frame.argument(1), timeFieldsOf(bjit::load<std::int64_t>(frame.argument(0))));
+            bjit::guest::Store(frame.GetArgument(1), timeFieldsOf(bjit::guest::Load<std::int64_t>(frame.GetArgument(0))));
         });
 
         // ULONG DbgPrint(PCH Format, ...)
         exports.bind(ordinal::DbgPrint, CallingConvention::Cdecl, 1, [this](CallFrame& frame)
         {
             StackArguments arguments(frame, 1);
-            std::string text = formatTitleString(frame.argument(0), arguments);
+            std::string text = formatTitleString(frame.GetArgument(0), arguments);
             while (!text.empty() && (text.back() == '\n' || text.back() == '\r'))
             {
                 text.pop_back();
             }
             m_Log.write(LogCategory::Debug, text);
-            frame.returns(status::Success);
+            frame.SetResult(status::Success);
         });
     }
 }

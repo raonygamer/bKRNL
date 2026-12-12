@@ -3,7 +3,7 @@
 #include "memory/PageAllocator.hpp"
 #include "memory/PhysicalMemory.hpp"
 
-#include <bjit/Recompiler.hpp>
+#include <bjit/guest/Machine.hpp>
 
 #include <cstdint>
 #include <map>
@@ -36,8 +36,8 @@ namespace bkrnl
     // MEMORY_BASIC_INFORMATION.
     struct MemoryInformation
     {
-        bjit::Address BaseAddress;
-        bjit::Address AllocationBase;
+        bjit::guest::Address BaseAddress;
+        bjit::guest::Address AllocationBase;
         std::uint32_t AllocationProtect;
         std::uint32_t RegionSize;
         std::uint32_t State;
@@ -53,23 +53,23 @@ namespace bkrnl
     class VirtualMemory
     {
     public:
-        VirtualMemory(bjit::Recompiler& recompiler, PhysicalMemory& physical);
+        VirtualMemory(bjit::guest::Machine& recompiler, PhysicalMemory& physical);
         VirtualMemory(const VirtualMemory&) = delete;
         VirtualMemory& operator=(const VirtualMemory&) = delete;
         ~VirtualMemory();
 
         // Records the title's image, which the recompiler mapped, as an image region.
-        void addImage(bjit::Address base, std::uint32_t size);
+        void addImage(bjit::guest::Address base, std::uint32_t size);
 
         // NTSTATUS results; base and size are updated as the exports report them.
-        std::uint32_t allocate(bjit::Address& base, std::uint32_t& size, std::uint32_t type, std::uint32_t protect);
-        std::uint32_t free(bjit::Address& base, std::uint32_t& size, std::uint32_t type);
-        std::uint32_t query(bjit::Address address, MemoryInformation& information) const;
+        std::uint32_t allocate(bjit::guest::Address& base, std::uint32_t& size, std::uint32_t type, std::uint32_t protect);
+        std::uint32_t free(bjit::guest::Address& base, std::uint32_t& size, std::uint32_t type);
+        std::uint32_t query(bjit::guest::Address address, MemoryInformation& information) const;
 
         // For the Mm queries: whether address lies in a region, and its details.
-        bool allocationSize(bjit::Address base, std::uint32_t& size) const;
-        bool protectAt(bjit::Address address, std::uint32_t& protect) const;
-        bool setProtect(bjit::Address address, std::uint32_t size, std::uint32_t protect);
+        bool allocationSize(bjit::guest::Address base, std::uint32_t& size) const;
+        bool protectAt(bjit::guest::Address address, std::uint32_t& protect) const;
+        bool setProtect(bjit::guest::Address address, std::uint32_t size, std::uint32_t protect);
 
     private:
         struct Region
@@ -80,15 +80,15 @@ namespace bkrnl
             std::vector<std::uint32_t> Pages;
         };
 
-        using RegionMap = std::map<bjit::Address, Region>;
+        using RegionMap = std::map<bjit::guest::Address, Region>;
 
-        RegionMap::iterator regionContaining(bjit::Address address);
-        RegionMap::const_iterator regionContaining(bjit::Address address) const;
-        std::uint32_t reserve(bjit::Address& base, std::uint32_t pages, bool topDown, std::uint32_t protect);
-        std::uint32_t commit(bjit::Address regionBase, Region& region, std::uint32_t firstPage, std::uint32_t count, std::uint32_t protect);
-        void decommit(bjit::Address regionBase, Region& region, std::uint32_t firstPage, std::uint32_t count);
+        RegionMap::iterator regionContaining(bjit::guest::Address address);
+        RegionMap::const_iterator regionContaining(bjit::guest::Address address) const;
+        std::uint32_t reserve(bjit::guest::Address& base, std::uint32_t pages, bool topDown, std::uint32_t protect);
+        std::uint32_t commit(bjit::guest::Address regionBase, Region& region, std::uint32_t firstPage, std::uint32_t count, std::uint32_t protect);
+        void decommit(bjit::guest::Address regionBase, Region& region, std::uint32_t firstPage, std::uint32_t count);
 
-        bjit::Recompiler& m_Recompiler;
+        bjit::guest::Machine& m_Recompiler;
         PhysicalMemory& m_Physical;
         mutable std::mutex m_Mutex;
         PageAllocator m_Space;

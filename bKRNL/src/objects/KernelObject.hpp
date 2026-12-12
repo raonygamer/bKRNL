@@ -1,6 +1,6 @@
 #pragma once
 
-#include <bjit/Memory.hpp>
+#include <bjit/guest/Memory.hpp>
 
 #include <cstdint>
 
@@ -35,7 +35,7 @@ namespace bkrnl
             return m_Type;
         }
 
-        bjit::Address body() const noexcept
+        bjit::guest::Address body() const noexcept
         {
             return m_Body;
         }
@@ -48,25 +48,25 @@ namespace bkrnl
 
         // The dispatcher object a wait on it waits for, or zero when such waits are always
         // satisfied.
-        virtual bjit::Address waitObject() const noexcept
+        virtual bjit::guest::Address waitObject() const noexcept
         {
             return isDispatcherObject() ? m_Body : 0;
         }
 
     protected:
-        KernelObject(ObjectType type, bjit::Address body) noexcept :
+        KernelObject(ObjectType type, bjit::guest::Address body) noexcept :
             m_Type(type),
             m_Body(body)
         {
         }
 
-        void setBody(bjit::Address body) noexcept
+        void setBody(bjit::guest::Address body) noexcept
         {
             m_Body = body;
         }
 
     private:
         ObjectType m_Type;
-        bjit::Address m_Body;
+        bjit::guest::Address m_Body;
     };
 }

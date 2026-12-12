@@ -1,13 +1,13 @@
 #pragma once
 
-#include <bjit/Memory.hpp>
+#include <bjit/guest/Memory.hpp>
 
 #include <cstdint>
 
 // The Xbox's address space, as titles see it.
 namespace bkrnl::space
 {
-    using bjit::Address;
+    using bjit::guest::Address;
 
     constexpr std::uint32_t PageSize = 0x1000;
     // NtAllocateVirtualMemory reserves at this granularity.

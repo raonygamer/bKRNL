@@ -98,7 +98,7 @@ namespace bkrnl
             object.DeviceType = kind == DeviceKind::Disc ? s_FileDeviceCDROM : s_FileDeviceDisk;
             object.StackSize = 1;
             object.SectorSize = device->sectorSize();
-            bjit::store(device->Object, object);
+            bjit::guest::Store(device->Object, object);
             m_Devices.push_back(std::move(device));
         };
         if (disc)

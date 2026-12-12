@@ -169,22 +169,22 @@ namespace bkrnl
             };
         }
 
-        void storeStatusBlock(bjit::Address block, std::uint32_t status, std::uint32_t information)
+        void storeStatusBlock(bjit::guest::Address block, std::uint32_t status, std::uint32_t information)
         {
             if (block != 0)
             {
-                bjit::store(block, layout::IO_STATUS_BLOCK{ status, information });
+                bjit::guest::Store(block, layout::IO_STATUS_BLOCK{ status, information });
             }
         }
 
         template <typename T>
-        std::uint32_t storeInformation(bjit::Address out, std::uint32_t length, const T& value, std::uint32_t& written)
+        std::uint32_t storeInformation(bjit::guest::Address out, std::uint32_t length, const T& value, std::uint32_t& written)
         {
             if (length < sizeof(T))
             {
                 return status::InfoLengthMismatch;
             }
-            bjit::store(out, value);
+            bjit::guest::Store(out, value);
             written = sizeof(T);
             return status::Success;
         }
@@ -226,9 +226,9 @@ namespace bkrnl
             return m == mask.size();
         }
 
-        std::int64_t loadInt64(bjit::Address address)
+        std::int64_t loadInt64(bjit::guest::Address address)
         {
-            return bjit::load<std::int64_t>(address);
+            return bjit::guest::Load<std::int64_t>(address);
         }
 
         bool isTrue(std::uint32_t boolean) noexcept
@@ -265,10 +265,10 @@ namespace bkrnl
         return m_Names.resolve(name, root.get());
     }
 
-    std::optional<IOExports::Completion> IOExports::completionFor(bjit::CallFrame& frame, std::uint32_t eventIndex, std::uint32_t statusBlockIndex) const
+    std::optional<IOExports::Completion> IOExports::completionFor(bjit::guest::CallFrame& frame, std::uint32_t eventIndex, std::uint32_t statusBlockIndex) const
     {
-        Completion completion{ frame.argument(statusBlockIndex), nullptr, frame.argument(eventIndex + 1), frame.argument(eventIndex + 2) };
-        if (const std::uint32_t event = frame.argument(eventIndex))
+        Completion completion{ frame.GetArgument(statusBlockIndex), nullptr, frame.GetArgument(eventIndex + 1), frame.GetArgument(eventIndex + 2) };
+        if (const std::uint32_t event = frame.GetArgument(eventIndex))
         {
             completion.Event = m_Objects.reference(event);
             if (!completion.Event || completion.Event->type() != ObjectType::Event)
@@ -296,18 +296,18 @@ namespace bkrnl
     // NTSTATUS NtCreateFile(PHANDLE FileHandle, ACCESS_MASK DesiredAccess, POBJECT_ATTRIBUTES
     //     ObjectAttributes, PIO_STATUS_BLOCK IoStatusBlock, PLARGE_INTEGER AllocationSize,
     //     ULONG FileAttributes, ULONG ShareAccess, ULONG CreateDisposition, ULONG CreateOptions)
-    void IOExports::createFile(bjit::CallFrame& frame, std::uint32_t createDisposition, std::uint32_t options)
+    void IOExports::createFile(bjit::guest::CallFrame& frame, std::uint32_t createDisposition, std::uint32_t options)
     {
-        const bjit::Address handleOut = frame.argument(0);
-        const std::uint32_t access = frame.argument(1);
-        const bjit::Address attributes = frame.argument(2);
-        const bjit::Address statusBlock = frame.argument(3);
+        const bjit::guest::Address handleOut = frame.GetArgument(0);
+        const std::uint32_t access = frame.GetArgument(1);
+        const bjit::guest::Address attributes = frame.GetArgument(2);
+        const bjit::guest::Address statusBlock = frame.GetArgument(3);
         const auto name = objectName(attributes);
         const auto fail = [&](std::uint32_t result)
         {
             m_Log.print(LogCategory::Files, "open failed: {}, status 0x{:08X}", name ? std::string_view(*name) : std::string_view("(unnamed)"), result);
             storeStatusBlock(statusBlock, result, 0);
-            frame.returns(result);
+            frame.SetResult(result);
         };
 
         if (!name)
@@ -315,7 +315,7 @@ namespace bkrnl
             fail(status::ObjectNameInvalid);
             return;
         }
-        const auto resolved = resolveName(*name, bjit::load<layout::OBJECT_ATTRIBUTES>(attributes).RootDirectory);
+        const auto resolved = resolveName(*name, bjit::guest::Load<layout::OBJECT_ATTRIBUTES>(attributes).RootDirectory);
         if (const auto* error = std::get_if<std::uint32_t>(&resolved))
         {
             fail(*error);
@@ -444,7 +444,7 @@ namespace bkrnl
             }
         }
 
-        const bjit::Address body = m_Pool.allocate(sizeof(layout::FILE_OBJECT));
+        const bjit::guest::Address body = m_Pool.allocate(sizeof(layout::FILE_OBJECT));
         if (body == 0)
         {
             fail(status::InsufficientResources);
@@ -452,24 +452,24 @@ namespace bkrnl
         }
         auto object = std::make_shared<FileObject>(m_Pool, body, device, path.Relative, std::move(file), volume, (write || device.isRaw()) && !device.readOnly(), (options & option::SynchronousIO) != 0);
         object->DeletePending = (options & option::DeleteOnClose) != 0;
-        bjit::store(handleOut, m_Objects.insert(std::move(object)));
+        bjit::guest::Store(handleOut, m_Objects.insert(std::move(object)));
         m_Log.print(LogCategory::Files, "{} {}{} → {}", information == created::Created ? "created" : "opened", *name, write ? " (write)" : "", files.describe(path.Relative));
         storeStatusBlock(statusBlock, status::Success, information);
-        frame.returns(status::Success);
+        frame.SetResult(status::Success);
     }
 
     // A partition's sectors. Its file system is its volume's, so sectors read as zeros
     // and writes are dropped, except that writing a new FATX superblock formats it: the
     // partition starts over empty, as the cache partitions do when a title claims one.
-    IOExports::TransferResult IOExports::transferVolume(FileObject& file, bool write, std::uint64_t offset, bjit::Address buffer, std::uint32_t length)
+    IOExports::TransferResult IOExports::transferVolume(FileObject& file, bool write, std::uint64_t offset, bjit::guest::Address buffer, std::uint32_t length)
     {
         if (!write)
         {
-            std::memset(bjit::toPointer<void>(buffer), 0, length);
-            bjit::GuestWrites::note(buffer, length);
+            std::memset(bjit::guest::ToPointer<void>(buffer), 0, length);
+            bjit::guest::WriteMarks::Note(buffer, length);
             return { status::Success, length, offset + length };
         }
-        if (offset == 0 && length >= 4 && bjit::load<std::uint32_t>(buffer) == s_FATXSignature)
+        if (offset == 0 && length >= 4 && bjit::guest::Load<std::uint32_t>(buffer) == s_FATXSignature)
         {
             if (!file.device().Files->format())
             {
@@ -479,7 +479,7 @@ namespace bkrnl
         return { status::Success, length, offset + length };
     }
 
-    IOExports::TransferResult IOExports::transferNow(FileObject& file, bool write, std::uint64_t offset, bjit::Address buffer, std::uint32_t length, bool appendToEnd)
+    IOExports::TransferResult IOExports::transferNow(FileObject& file, bool write, std::uint64_t offset, bjit::guest::Address buffer, std::uint32_t length, bool appendToEnd)
     {
         if (file.isVolume())
         {
@@ -497,7 +497,7 @@ namespace bkrnl
         }
         if (write)
         {
-            const auto written = host.write(offset, { bjit::toPointer<const std::byte>(buffer), length });
+            const auto written = host.write(offset, { bjit::guest::ToPointer<const std::byte>(buffer), length });
             if (!written)
             {
                 return { statusOf(written.error()), 0 };
@@ -505,16 +505,16 @@ namespace bkrnl
             return { status::Success, static_cast<std::uint32_t>(*written), offset + *written };
         }
         // The host's kernel writes title memory here, which only this reports.
-        const auto read = host.read(offset, { bjit::toPointer<std::byte>(buffer), length });
+        const auto read = host.read(offset, { bjit::guest::ToPointer<std::byte>(buffer), length });
         if (!read)
         {
             return { statusOf(read.error()), 0 };
         }
-        bjit::GuestWrites::note(buffer, static_cast<std::uint32_t>(*read));
+        bjit::guest::WriteMarks::Note(buffer, static_cast<std::uint32_t>(*read));
         if (file.device().isRaw() && *read < length)
         {
-            std::memset(bjit::toPointer<std::byte>(buffer) + *read, 0, length - *read);
-            bjit::GuestWrites::note(buffer + static_cast<bjit::Address>(*read), length - static_cast<std::uint32_t>(*read));
+            std::memset(bjit::guest::ToPointer<std::byte>(buffer) + *read, 0, length - *read);
+            bjit::guest::WriteMarks::Note(buffer + static_cast<bjit::guest::Address>(*read), length - static_cast<std::uint32_t>(*read));
             return { status::Success, length, offset + length };
         }
         if (*read == 0 && length != 0)
@@ -527,33 +527,33 @@ namespace bkrnl
     // NTSTATUS NtReadFile(HANDLE FileHandle, HANDLE Event, PIO_APC_ROUTINE ApcRoutine, PVOID
     //     ApcContext, PIO_STATUS_BLOCK IoStatusBlock, PVOID Buffer, ULONG Length,
     //     PLARGE_INTEGER ByteOffset), and NtWriteFile with the same parameters.
-    void IOExports::transfer(bjit::CallFrame& frame, bool write)
+    void IOExports::transfer(bjit::guest::CallFrame& frame, bool write)
     {
-        const auto file = referenceFile(frame.argument(0));
+        const auto file = referenceFile(frame.GetArgument(0));
         if (!file)
         {
-            frame.returns(status::InvalidHandle);
+            frame.SetResult(status::InvalidHandle);
             return;
         }
         if (file->isDirectory() || (file->isVolume() && !file->isSynchronous()))
         {
-            frame.returns(status::InvalidDeviceRequest);
+            frame.SetResult(status::InvalidDeviceRequest);
             return;
         }
         if (write && !file->canWrite())
         {
-            frame.returns(file->device().readOnly() ? status::MediaWriteProtected : status::AccessDenied);
+            frame.SetResult(file->device().readOnly() ? status::MediaWriteProtected : status::AccessDenied);
             return;
         }
         const auto completion = completionFor(frame, 1, 4);
         if (!completion)
         {
-            frame.returns(status::InvalidHandle);
+            frame.SetResult(status::InvalidHandle);
             return;
         }
-        const bjit::Address buffer = frame.argument(5);
-        const std::uint32_t length = frame.argument(6);
-        const bjit::Address offsetIn = frame.argument(7);
+        const bjit::guest::Address buffer = frame.GetArgument(5);
+        const std::uint32_t length = frame.GetArgument(6);
+        const bjit::guest::Address offsetIn = frame.GetArgument(7);
         const std::int64_t offset = offsetIn != 0 ? loadInt64(offsetIn) : s_UseFilePosition;
         const bool appendToEnd = write && offset == s_WriteToEnd;
         const bool usePosition = offset == s_UseFilePosition;
@@ -579,12 +579,12 @@ namespace bkrnl
                 }
             }
             complete(*completion, *file, m_Threads.current(), result);
-            frame.returns(result.Status);
+            frame.SetResult(result.Status);
             return;
         }
         if (usePosition || offset < s_WriteToEnd)
         {
-            frame.returns(status::InvalidParameter);
+            frame.SetResult(status::InvalidParameter);
             return;
         }
 
@@ -601,10 +601,10 @@ namespace bkrnl
             const TransferResult result = transferNow(*file, write, static_cast<std::uint64_t>(start), buffer, length, appendToEnd);
             complete(completion, *file, issuer.get(), result);
         });
-        frame.returns(status::Pending);
+        frame.SetResult(status::Pending);
     }
 
-    std::uint32_t IOExports::queryInformation(FileObject& file, bjit::Address out, std::uint32_t length, std::uint32_t informationClass, std::uint32_t& written)
+    std::uint32_t IOExports::queryInformation(FileObject& file, bjit::guest::Address out, std::uint32_t length, std::uint32_t informationClass, std::uint32_t& written)
     {
         if (informationClass == information::Position)
         {
@@ -652,7 +652,7 @@ namespace bkrnl
         }
     }
 
-    std::uint32_t IOExports::setInformation(FileObject& file, bjit::Address in, std::uint32_t length, std::uint32_t informationClass)
+    std::uint32_t IOExports::setInformation(FileObject& file, bjit::guest::Address in, std::uint32_t length, std::uint32_t informationClass)
     {
         const auto need = [&](std::uint32_t size)
         {
@@ -693,7 +693,7 @@ namespace bkrnl
             {
                 return status::DirectoryNotEmpty;
             }
-            file.DeletePending = bjit::load<std::uint8_t>(in) != 0;
+            file.DeletePending = bjit::guest::Load<std::uint8_t>(in) != 0;
             return status::Success;
         case information::EndOfFile:
         case information::Allocation: {
@@ -723,8 +723,8 @@ namespace bkrnl
             {
                 return status::InfoLengthMismatch;
             }
-            const bool replace = bjit::load<std::uint8_t>(in) != 0;
-            const auto resolved = resolveName(readANSIString(in + 8), bjit::load<std::uint32_t>(in + 4));
+            const bool replace = bjit::guest::Load<std::uint8_t>(in) != 0;
+            const auto resolved = resolveName(readANSIString(in + 8), bjit::guest::Load<std::uint32_t>(in + 4));
             if (const auto* error = std::get_if<std::uint32_t>(&resolved))
             {
                 return *error;
@@ -747,7 +747,7 @@ namespace bkrnl
         }
     }
 
-    std::uint32_t IOExports::queryVolume(FileObject& file, bjit::Address out, std::uint32_t length, std::uint32_t informationClass, std::uint32_t& written)
+    std::uint32_t IOExports::queryVolume(FileObject& file, bjit::guest::Address out, std::uint32_t length, std::uint32_t informationClass, std::uint32_t& written)
     {
         const Device& device = file.device();
         const std::uint32_t sector = device.sectorSize();
@@ -772,7 +772,7 @@ namespace bkrnl
         case volume::FullSize:
             return storeInformation(out, length, layout::FileFsFullSizeInformation{ std::int64_t(capacity / cluster), std::int64_t(available / cluster), std::int64_t(available / cluster), clusterSectors, sector }, written);
         case volume::Device: {
-            const std::uint32_t values[2] = { bjit::load<std::uint8_t>(device.Object + static_cast<bjit::Address>(offsetof(layout::DEVICE_OBJECT, DeviceType))), device.readOnly() ? 0x3u : 0u };
+            const std::uint32_t values[2] = { bjit::guest::Load<std::uint8_t>(device.Object + static_cast<bjit::guest::Address>(offsetof(layout::DEVICE_OBJECT, DeviceType))), device.readOnly() ? 0x3u : 0u };
             return storeInformation(out, length, values, written);
         }
         case volume::Volume: {
@@ -795,11 +795,11 @@ namespace bkrnl
             {
                 return status::BufferOverflow;
             }
-            bjit::store<std::uint32_t>(out, 0);
-            bjit::store<std::uint32_t>(out + 4, s_MaximumNameLength);
-            bjit::store<std::uint32_t>(out + 8, static_cast<std::uint32_t>(name.size()));
-            std::memcpy(bjit::toPointer<char>(out + 12), name.data(), name.size());
-            bjit::GuestWrites::note(out + 12, static_cast<std::uint32_t>(name.size()));
+            bjit::guest::Store<std::uint32_t>(out, 0);
+            bjit::guest::Store<std::uint32_t>(out + 4, s_MaximumNameLength);
+            bjit::guest::Store<std::uint32_t>(out + 8, static_cast<std::uint32_t>(name.size()));
+            std::memcpy(bjit::guest::ToPointer<char>(out + 12), name.data(), name.size());
+            bjit::guest::WriteMarks::Note(out + 12, static_cast<std::uint32_t>(name.size()));
             written = static_cast<std::uint32_t>(12 + name.size());
             return status::Success;
         }
@@ -808,7 +808,7 @@ namespace bkrnl
         }
     }
 
-    std::uint32_t IOExports::queryDirectory(FileObject& file, bjit::Address out, std::uint32_t length, std::uint32_t informationClass, bjit::Address mask, bool restart, std::uint32_t& written)
+    std::uint32_t IOExports::queryDirectory(FileObject& file, bjit::guest::Address out, std::uint32_t length, std::uint32_t informationClass, bjit::guest::Address mask, bool restart, std::uint32_t& written)
     {
         if (!file.isDirectory())
         {
@@ -866,11 +866,11 @@ namespace bkrnl
         {
             return status::InfoLengthMismatch;
         }
-        bjit::store(out, header);
+        bjit::guest::Store(out, header);
         const std::size_t room = length - sizeof(header);
         const std::size_t copied = std::min(room, entry.Name.size());
-        std::memcpy(bjit::toPointer<char>(out + sizeof(header)), entry.Name.data(), copied);
-        bjit::GuestWrites::note(out + static_cast<bjit::Address>(sizeof(header)), static_cast<std::uint32_t>(copied));
+        std::memcpy(bjit::guest::ToPointer<char>(out + sizeof(header)), entry.Name.data(), copied);
+        bjit::guest::WriteMarks::Note(out + static_cast<bjit::guest::Address>(sizeof(header)), static_cast<std::uint32_t>(copied));
         written = static_cast<std::uint32_t>(sizeof(header) + copied);
         if (copied < entry.Name.size())
         {
@@ -880,7 +880,7 @@ namespace bkrnl
         return status::Success;
     }
 
-    std::uint32_t IOExports::deviceControl(FileObject& file, std::uint32_t code, bjit::Address out, std::uint32_t length, std::uint32_t& written)
+    std::uint32_t IOExports::deviceControl(FileObject& file, std::uint32_t code, bjit::guest::Address out, std::uint32_t length, std::uint32_t& written)
     {
         const Device& device = file.device();
         std::uint64_t capacity = s_MaximumPartitionSize;
@@ -909,18 +909,18 @@ namespace bkrnl
 
     void IOExports::bind(ExportTable& exports)
     {
-        using bjit::CallFrame;
-        using bjit::CallingConvention;
+        using bjit::guest::CallFrame;
+        using bjit::guest::CallingConvention;
 
         exports.bind(ordinal::NtCreateFile, CallingConvention::Stdcall, 9, [this](CallFrame& frame)
         {
-            createFile(frame, frame.argument(7), frame.argument(8));
+            createFile(frame, frame.GetArgument(7), frame.GetArgument(8));
         });
         // NTSTATUS NtOpenFile(PHANDLE FileHandle, ACCESS_MASK DesiredAccess, POBJECT_ATTRIBUTES
         //     ObjectAttributes, PIO_STATUS_BLOCK IoStatusBlock, ULONG ShareAccess, ULONG OpenOptions)
         exports.bind(ordinal::NtOpenFile, CallingConvention::Stdcall, 6, [this](CallFrame& frame)
         {
-            createFile(frame, disposition::Open, frame.argument(5));
+            createFile(frame, disposition::Open, frame.GetArgument(5));
         });
         exports.bind(ordinal::NtReadFile, CallingConvention::Stdcall, 8, [this](CallFrame& frame)
         {
@@ -935,72 +935,72 @@ namespace bkrnl
         //     PVOID FileInformation, ULONG Length, FILE_INFORMATION_CLASS FileInformationClass)
         exports.bind(ordinal::NtQueryInformationFile, CallingConvention::Stdcall, 5, [this](CallFrame& frame)
         {
-            const auto file = referenceFile(frame.argument(0));
+            const auto file = referenceFile(frame.GetArgument(0));
             if (!file)
             {
-                frame.returns(status::InvalidHandle);
+                frame.SetResult(status::InvalidHandle);
                 return;
             }
             std::uint32_t written = 0;
-            const std::uint32_t result = queryInformation(*file, frame.argument(2), frame.argument(3), frame.argument(4), written);
-            storeStatusBlock(frame.argument(1), result, written);
-            frame.returns(result);
+            const std::uint32_t result = queryInformation(*file, frame.GetArgument(2), frame.GetArgument(3), frame.GetArgument(4), written);
+            storeStatusBlock(frame.GetArgument(1), result, written);
+            frame.SetResult(result);
         });
         // NTSTATUS NtSetInformationFile(HANDLE FileHandle, PIO_STATUS_BLOCK IoStatusBlock,
         //     PVOID FileInformation, ULONG Length, FILE_INFORMATION_CLASS FileInformationClass)
         exports.bind(ordinal::NtSetInformationFile, CallingConvention::Stdcall, 5, [this](CallFrame& frame)
         {
-            const auto file = referenceFile(frame.argument(0));
+            const auto file = referenceFile(frame.GetArgument(0));
             if (!file)
             {
-                frame.returns(status::InvalidHandle);
+                frame.SetResult(status::InvalidHandle);
                 return;
             }
-            const std::uint32_t result = setInformation(*file, frame.argument(2), frame.argument(3), frame.argument(4));
-            storeStatusBlock(frame.argument(1), result, 0);
-            frame.returns(result);
+            const std::uint32_t result = setInformation(*file, frame.GetArgument(2), frame.GetArgument(3), frame.GetArgument(4));
+            storeStatusBlock(frame.GetArgument(1), result, 0);
+            frame.SetResult(result);
         });
         // NTSTATUS NtQueryVolumeInformationFile(HANDLE FileHandle, PIO_STATUS_BLOCK
         //     IoStatusBlock, PVOID FsInformation, ULONG Length, FS_INFORMATION_CLASS FsInformationClass)
         exports.bind(ordinal::NtQueryVolumeInformationFile, CallingConvention::Stdcall, 5, [this](CallFrame& frame)
         {
-            const auto file = referenceFile(frame.argument(0));
+            const auto file = referenceFile(frame.GetArgument(0));
             if (!file)
             {
-                frame.returns(status::InvalidHandle);
+                frame.SetResult(status::InvalidHandle);
                 return;
             }
             std::uint32_t written = 0;
-            const std::uint32_t result = queryVolume(*file, frame.argument(2), frame.argument(3), frame.argument(4), written);
-            storeStatusBlock(frame.argument(1), result, written);
-            frame.returns(result);
+            const std::uint32_t result = queryVolume(*file, frame.GetArgument(2), frame.GetArgument(3), frame.GetArgument(4), written);
+            storeStatusBlock(frame.GetArgument(1), result, written);
+            frame.SetResult(result);
         });
         // NTSTATUS NtQueryFullAttributesFile(POBJECT_ATTRIBUTES ObjectAttributes,
         //     PFILE_NETWORK_OPEN_INFORMATION FileInformation)
         exports.bind(ordinal::NtQueryFullAttributesFile, CallingConvention::Stdcall, 2, [this](CallFrame& frame)
         {
-            const bjit::Address attributes = frame.argument(0);
+            const bjit::guest::Address attributes = frame.GetArgument(0);
             const auto name = objectName(attributes);
             if (!name)
             {
-                frame.returns(status::ObjectNameInvalid);
+                frame.SetResult(status::ObjectNameInvalid);
                 return;
             }
-            const auto resolved = resolveName(*name, bjit::load<layout::OBJECT_ATTRIBUTES>(attributes).RootDirectory);
+            const auto resolved = resolveName(*name, bjit::guest::Load<layout::OBJECT_ATTRIBUTES>(attributes).RootDirectory);
             if (const auto* error = std::get_if<std::uint32_t>(&resolved))
             {
-                frame.returns(*error);
+                frame.SetResult(*error);
                 return;
             }
             const auto& path = std::get<ObjectNamespace::DevicePath>(resolved);
             const auto current = path.Drive->Files->status(path.Relative);
             if (!current)
             {
-                frame.returns(statusOf(current.error()));
+                frame.SetResult(statusOf(current.error()));
                 return;
             }
-            bjit::store(frame.argument(1), networkOpenOf(*current, *path.Drive));
-            frame.returns(status::Success);
+            bjit::guest::Store(frame.GetArgument(1), networkOpenOf(*current, *path.Drive));
+            frame.SetResult(status::Success);
         });
         // NTSTATUS NtQueryDirectoryFile(HANDLE FileHandle, HANDLE Event, PIO_APC_ROUTINE
         //     ApcRoutine, PVOID ApcContext, PIO_STATUS_BLOCK IoStatusBlock, PVOID FileInformation,
@@ -1008,25 +1008,25 @@ namespace bkrnl
         //     FileName, BOOLEAN RestartScan)
         exports.bind(ordinal::NtQueryDirectoryFile, CallingConvention::Stdcall, 10, [this](CallFrame& frame)
         {
-            const auto file = referenceFile(frame.argument(0));
+            const auto file = referenceFile(frame.GetArgument(0));
             const auto completion = completionFor(frame, 1, 4);
             if (!file || !completion)
             {
-                frame.returns(status::InvalidHandle);
+                frame.SetResult(status::InvalidHandle);
                 return;
             }
             std::uint32_t written = 0;
-            const std::uint32_t result = queryDirectory(*file, frame.argument(5), frame.argument(6), frame.argument(7), frame.argument(8), isTrue(frame.argument(9)), written);
+            const std::uint32_t result = queryDirectory(*file, frame.GetArgument(5), frame.GetArgument(6), frame.GetArgument(7), frame.GetArgument(8), isTrue(frame.GetArgument(9)), written);
             complete(*completion, *file, m_Threads.current(), { result, written });
-            frame.returns(result);
+            frame.SetResult(result);
         });
         // NTSTATUS NtFlushBuffersFile(HANDLE FileHandle, PIO_STATUS_BLOCK IoStatusBlock)
         exports.bind(ordinal::NtFlushBuffersFile, CallingConvention::Stdcall, 2, [this](CallFrame& frame)
         {
-            const auto file = referenceFile(frame.argument(0));
+            const auto file = referenceFile(frame.GetArgument(0));
             if (!file)
             {
-                frame.returns(status::InvalidHandle);
+                frame.SetResult(status::InvalidHandle);
                 return;
             }
             std::uint32_t result = status::Success;
@@ -1035,8 +1035,8 @@ namespace bkrnl
                 const auto flushed = file->file()->flush();
                 result = flushed ? status::Success : statusOf(flushed.error());
             }
-            storeStatusBlock(frame.argument(1), result, 0);
-            frame.returns(result);
+            storeStatusBlock(frame.GetArgument(1), result, 0);
+            frame.SetResult(result);
         });
         // NTSTATUS NtFsControlFile(HANDLE FileHandle, HANDLE Event, PIO_APC_ROUTINE ApcRoutine,
         //     PVOID ApcContext, PIO_STATUS_BLOCK IoStatusBlock, ULONG FsControlCode, PVOID
@@ -1044,96 +1044,96 @@ namespace bkrnl
         //     and NtDeviceIoControlFile with the same parameters.
         exports.bind(ordinal::NtFsControlFile, CallingConvention::Stdcall, 10, [this](CallFrame& frame)
         {
-            const auto file = referenceFile(frame.argument(0));
+            const auto file = referenceFile(frame.GetArgument(0));
             const auto completion = completionFor(frame, 1, 4);
             if (!file || !completion)
             {
-                frame.returns(status::InvalidHandle);
+                frame.SetResult(status::InvalidHandle);
                 return;
             }
             // Volumes stay mounted: the host owns them.
-            const std::uint32_t result = frame.argument(5) == control::DismountVolume ? status::Success : status::InvalidDeviceRequest;
+            const std::uint32_t result = frame.GetArgument(5) == control::DismountVolume ? status::Success : status::InvalidDeviceRequest;
             complete(*completion, *file, m_Threads.current(), { result, 0 });
-            frame.returns(result);
+            frame.SetResult(result);
         });
         exports.bind(ordinal::NtDeviceIoControlFile, CallingConvention::Stdcall, 10, [this](CallFrame& frame)
         {
-            const auto file = referenceFile(frame.argument(0));
+            const auto file = referenceFile(frame.GetArgument(0));
             const auto completion = completionFor(frame, 1, 4);
             if (!file || !completion)
             {
-                frame.returns(status::InvalidHandle);
+                frame.SetResult(status::InvalidHandle);
                 return;
             }
             std::uint32_t written = 0;
-            const std::uint32_t result = deviceControl(*file, frame.argument(5), frame.argument(8), frame.argument(9), written);
+            const std::uint32_t result = deviceControl(*file, frame.GetArgument(5), frame.GetArgument(8), frame.GetArgument(9), written);
             complete(*completion, *file, m_Threads.current(), { result, written });
-            frame.returns(result);
+            frame.SetResult(result);
         });
 
         // NTSTATUS IoCreateSymbolicLink(POBJECT_STRING SymbolicLinkName, POBJECT_STRING DeviceName)
         exports.bind(ordinal::IoCreateSymbolicLink, CallingConvention::Stdcall, 2, [this](CallFrame& frame)
         {
-            frame.returns(m_Names.createLink(readANSIString(frame.argument(0)), readANSIString(frame.argument(1))));
+            frame.SetResult(m_Names.createLink(readANSIString(frame.GetArgument(0)), readANSIString(frame.GetArgument(1))));
         });
         // NTSTATUS IoDeleteSymbolicLink(POBJECT_STRING SymbolicLinkName)
         exports.bind(ordinal::IoDeleteSymbolicLink, CallingConvention::Stdcall, 1, [this](CallFrame& frame)
         {
-            frame.returns(m_Names.deleteLink(readANSIString(frame.argument(0))));
+            frame.SetResult(m_Names.deleteLink(readANSIString(frame.GetArgument(0))));
         });
         // NTSTATUS NtOpenSymbolicLinkObject(PHANDLE LinkHandle, POBJECT_ATTRIBUTES ObjectAttributes)
         exports.bind(ordinal::NtOpenSymbolicLinkObject, CallingConvention::Stdcall, 2, [this](CallFrame& frame)
         {
-            const auto name = objectName(frame.argument(1));
+            const auto name = objectName(frame.GetArgument(1));
             if (!name)
             {
-                frame.returns(status::ObjectNameInvalid);
+                frame.SetResult(status::ObjectNameInvalid);
                 return;
             }
-            const bjit::Address attributes = frame.argument(1);
-            const bool dosDevices = bjit::load<layout::OBJECT_ATTRIBUTES>(attributes).RootDirectory == s_DosDevicesDirectory;
+            const bjit::guest::Address attributes = frame.GetArgument(1);
+            const bool dosDevices = bjit::guest::Load<layout::OBJECT_ATTRIBUTES>(attributes).RootDirectory == s_DosDevicesDirectory;
             auto target = m_Names.linkTarget(dosDevices ? std::string("\\??\\").append(*name) : *name);
             if (!target)
             {
-                frame.returns(status::ObjectNameNotFound);
+                frame.SetResult(status::ObjectNameNotFound);
                 return;
             }
-            const bjit::Address body = m_Pool.allocate(SymbolicLinkObject::BodySize);
+            const bjit::guest::Address body = m_Pool.allocate(SymbolicLinkObject::BodySize);
             if (body == 0)
             {
-                frame.returns(status::InsufficientResources);
+                frame.SetResult(status::InsufficientResources);
                 return;
             }
-            bjit::store(frame.argument(0), m_Objects.insert(std::make_shared<SymbolicLinkObject>(m_Pool, body, std::move(*target))));
-            frame.returns(status::Success);
+            bjit::guest::Store(frame.GetArgument(0), m_Objects.insert(std::make_shared<SymbolicLinkObject>(m_Pool, body, std::move(*target))));
+            frame.SetResult(status::Success);
         });
         // NTSTATUS NtQuerySymbolicLinkObject(HANDLE LinkHandle, POBJECT_STRING LinkTarget,
         //     PULONG ReturnedLength)
         exports.bind(ordinal::NtQuerySymbolicLinkObject, CallingConvention::Stdcall, 3, [this](CallFrame& frame)
         {
-            const auto object = m_Objects.reference(frame.argument(0));
+            const auto object = m_Objects.reference(frame.GetArgument(0));
             if (!object || object->type() != ObjectType::SymbolicLink)
             {
-                frame.returns(object ? status::ObjectTypeMismatch : status::InvalidHandle);
+                frame.SetResult(object ? status::ObjectTypeMismatch : status::InvalidHandle);
                 return;
             }
             const std::string& target = static_cast<const SymbolicLinkObject&>(*object).target();
-            const bjit::Address out = frame.argument(1);
-            auto string = bjit::load<layout::ANSI_STRING>(out);
-            if (const bjit::Address returned = frame.argument(2))
+            const bjit::guest::Address out = frame.GetArgument(1);
+            auto string = bjit::guest::Load<layout::ANSI_STRING>(out);
+            if (const bjit::guest::Address returned = frame.GetArgument(2))
             {
-                bjit::store(returned, static_cast<std::uint32_t>(target.size()));
+                bjit::guest::Store(returned, static_cast<std::uint32_t>(target.size()));
             }
             if (string.MaximumLength < target.size())
             {
-                frame.returns(status::BufferTooSmall);
+                frame.SetResult(status::BufferTooSmall);
                 return;
             }
-            std::memcpy(bjit::toPointer<char>(string.Buffer), target.data(), target.size());
-            bjit::GuestWrites::note(string.Buffer, static_cast<std::uint32_t>(target.size()));
+            std::memcpy(bjit::guest::ToPointer<char>(string.Buffer), target.data(), target.size());
+            bjit::guest::WriteMarks::Note(string.Buffer, static_cast<std::uint32_t>(target.size()));
             string.Length = static_cast<std::uint16_t>(target.size());
-            bjit::store(out, string);
-            frame.returns(status::Success);
+            bjit::guest::Store(out, string);
+            frame.SetResult(status::Success);
         });
         // VOID FASTCALL IofCompleteRequest(PIRP Irp, CCHAR PriorityBoost): the kernel sends
         // no IRPs to the title, so there are none of its own to complete.

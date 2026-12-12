@@ -23,11 +23,11 @@ namespace bkrnl
         }
 
         // Returns 0 when memory is exhausted.
-        bjit::Address allocate(std::uint32_t size);
+        bjit::guest::Address allocate(std::uint32_t size);
         // Returns false when address is not a block allocate returned.
-        bool free(bjit::Address address);
+        bool free(bjit::guest::Address address);
         // The usable size of a block, or 0.
-        std::uint32_t blockSize(bjit::Address address) const;
+        std::uint32_t blockSize(bjit::guest::Address address) const;
 
     private:
         static constexpr std::uint32_t s_Granularity = 16;
@@ -36,10 +36,10 @@ namespace bkrnl
 
         MemoryRegion& m_Region;
         mutable std::mutex m_Mutex;
-        std::array<std::vector<bjit::Address>, s_ClassCount> m_FreeBlocks;
+        std::array<std::vector<bjit::guest::Address>, s_ClassCount> m_FreeBlocks;
         // The size class of each page of small blocks.
-        std::unordered_map<bjit::Address, std::uint16_t> m_PageClass;
+        std::unordered_map<bjit::guest::Address, std::uint16_t> m_PageClass;
         // The page count of each large block.
-        std::unordered_map<bjit::Address, std::uint32_t> m_LargeBlocks;
+        std::unordered_map<bjit::guest::Address, std::uint32_t> m_LargeBlocks;
     };
 }

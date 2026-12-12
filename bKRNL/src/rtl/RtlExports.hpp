@@ -24,10 +24,10 @@ namespace bkrnl
         void bind(ExportTable& exports);
 
     private:
-        void enterCriticalSection(bjit::Address section);
-        void leaveCriticalSection(bjit::Address section);
-        std::uint32_t ansiToUnicode(bjit::Address destination, bjit::Address source, bool allocate);
-        std::uint32_t unicodeToANSI(bjit::Address destination, bjit::Address source, bool allocate);
+        void enterCriticalSection(bjit::guest::Address section);
+        void leaveCriticalSection(bjit::guest::Address section);
+        std::uint32_t ansiToUnicode(bjit::guest::Address destination, bjit::guest::Address source, bool allocate);
+        std::uint32_t unicodeToANSI(bjit::guest::Address destination, bjit::guest::Address source, bool allocate);
 
         Dispatcher& m_Dispatcher;
         ThreadManager& m_Threads;

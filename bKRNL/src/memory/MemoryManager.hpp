@@ -9,7 +9,7 @@
 #include "memory/Pool.hpp"
 #include "memory/VirtualMemory.hpp"
 
-#include <bjit/Recompiler.hpp>
+#include <bjit/guest/Machine.hpp>
 
 namespace bkrnl
 {
@@ -18,7 +18,7 @@ namespace bkrnl
     class MemoryManager
     {
     public:
-        MemoryManager(bjit::Recompiler& recompiler, const Log& log);
+        MemoryManager(bjit::guest::Machine& recompiler, const Log& log);
 
         // Reserves the kernel's regions and records the loaded image.
         bjit::Result<void> initialize();
@@ -63,9 +63,9 @@ namespace bkrnl
 
     private:
         // Tells of a contiguous allocation of size bytes, at address or failed where it is 0.
-        void logContiguous(std::uint32_t size, bjit::Address address) const;
+        void logContiguous(std::uint32_t size, bjit::guest::Address address) const;
 
-        bjit::Recompiler& m_Recompiler;
+        bjit::guest::Machine& m_Recompiler;
         const Log& m_Log;
         PhysicalMemory m_Physical;
         KernelData m_Data;

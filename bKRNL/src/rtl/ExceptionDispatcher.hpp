@@ -4,7 +4,7 @@
 #include "exports/ExportTable.hpp"
 #include "threads/ThreadManager.hpp"
 
-#include <bjit/Recompiler.hpp>
+#include <bjit/guest/Machine.hpp>
 
 namespace bkrnl
 {
@@ -15,7 +15,7 @@ namespace bkrnl
     class ExceptionDispatcher
     {
     public:
-        ExceptionDispatcher(bjit::Recompiler& recompiler, ThreadManager& threads, const Log& log) noexcept :
+        ExceptionDispatcher(bjit::guest::Machine& recompiler, ThreadManager& threads, const Log& log) noexcept :
             m_Recompiler(recompiler),
             m_Threads(threads),
             m_Log(log)
@@ -25,12 +25,12 @@ namespace bkrnl
         void bind(ExportTable& exports);
 
     private:
-        void raise(bjit::CallFrame& frame);
-        void unwind(bjit::CallFrame& frame);
+        void raise(bjit::guest::CallFrame& frame);
+        void unwind(bjit::guest::CallFrame& frame);
         // Ends the title for an exception no handler took, or one the kernel cannot resume.
-        void fail(bjit::CallFrame& frame, bjit::Address record, std::string_view reason);
+        void fail(bjit::guest::CallFrame& frame, bjit::guest::Address record, std::string_view reason);
 
-        bjit::Recompiler& m_Recompiler;
+        bjit::guest::Machine& m_Recompiler;
         ThreadManager& m_Threads;
         const Log& m_Log;
     };

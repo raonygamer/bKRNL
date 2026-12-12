@@ -4,7 +4,7 @@
 #include "memory/PhysicalMemory.hpp"
 
 #include <bjit/Error.hpp>
-#include <bjit/Recompiler.hpp>
+#include <bjit/guest/Machine.hpp>
 
 #include <cstdint>
 #include <mutex>
@@ -18,7 +18,7 @@ namespace bkrnl
     {
     public:
         // A region with a mirror is also seen there, where the host can map it twice.
-        MemoryRegion(bjit::Recompiler& recompiler, PhysicalMemory& physical, bjit::Address base, std::uint32_t size, bjit::Address mirror = 0) noexcept;
+        MemoryRegion(bjit::guest::Machine& recompiler, PhysicalMemory& physical, bjit::guest::Address base, std::uint32_t size, bjit::guest::Address mirror = 0) noexcept;
         MemoryRegion(const MemoryRegion&) = delete;
         MemoryRegion& operator=(const MemoryRegion&) = delete;
         ~MemoryRegion();
@@ -35,27 +35,27 @@ namespace bkrnl
 
         // Commits pages within bounds, aligned, or returns nothing when the range or physical
         // memory is exhausted.
-        std::optional<bjit::Address> allocate(std::uint32_t pages, std::uint32_t alignment, PageRange bounds);
+        std::optional<bjit::guest::Address> allocate(std::uint32_t pages, std::uint32_t alignment, PageRange bounds);
 
-        std::optional<bjit::Address> allocate(std::uint32_t pages)
+        std::optional<bjit::guest::Address> allocate(std::uint32_t pages)
         {
             return allocate(pages, 0, { 0, 0xFFFFFFFF });
         }
 
         // Decommits and returns pages that allocate handed out.
-        void free(bjit::Address address, std::uint32_t pages);
+        void free(bjit::guest::Address address, std::uint32_t pages);
 
-        bool contains(bjit::Address address) const noexcept
+        bool contains(bjit::guest::Address address) const noexcept
         {
             return address >= m_Base && address - m_Base < m_Size;
         }
 
     private:
-        bjit::Recompiler& m_Recompiler;
+        bjit::guest::Machine& m_Recompiler;
         PhysicalMemory& m_Physical;
-        bjit::Address m_Base;
+        bjit::guest::Address m_Base;
         std::uint32_t m_Size;
-        bjit::Address m_Mirror;
+        bjit::guest::Address m_Mirror;
         bool m_Reserved = false;
         bool m_Mirrored = false;
         std::mutex m_Mutex;

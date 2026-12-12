@@ -24,7 +24,7 @@ namespace bkrnl
         m_Thread.join();
     }
 
-    bool TimerQueue::removeLocked(bjit::Address timer)
+    bool TimerQueue::removeLocked(bjit::guest::Address timer)
     {
         const auto it = m_Timers.find(timer);
         if (it == m_Timers.end())
@@ -33,11 +33,11 @@ namespace bkrnl
         }
         m_Queue.erase(it->second.Position);
         m_Timers.erase(it);
-        bjit::store<std::uint8_t>(layout::insertedOf(timer), 0);
+        bjit::guest::Store<std::uint8_t>(layout::insertedOf(timer), 0);
         return true;
     }
 
-    bool TimerQueue::set(bjit::Address timer, std::int64_t dueTime, std::int32_t period, bjit::Address dpc)
+    bool TimerQueue::set(bjit::guest::Address timer, std::int64_t dueTime, std::int32_t period, bjit::guest::Address dpc)
     {
         const clock::Deadline due = clock::deadlineFor(dueTime);
         bool wasSet;
@@ -45,11 +45,11 @@ namespace bkrnl
             std::scoped_lock lock(m_Dispatcher.lock());
             wasSet = removeLocked(timer);
             // Setting a timer clears its signal state.
-            bjit::store<std::int32_t>(layout::signalStateOf(timer), 0);
-            bjit::store<std::uint8_t>(layout::insertedOf(timer), 1);
-            bjit::store(timer + static_cast<bjit::Address>(offsetof(layout::KTIMER, DueTime)), static_cast<std::uint64_t>(dueTime));
-            bjit::store(timer + static_cast<bjit::Address>(offsetof(layout::KTIMER, Dpc)), dpc);
-            bjit::store(timer + static_cast<bjit::Address>(offsetof(layout::KTIMER, Period)), period);
+            bjit::guest::Store<std::int32_t>(layout::signalStateOf(timer), 0);
+            bjit::guest::Store<std::uint8_t>(layout::insertedOf(timer), 1);
+            bjit::guest::Store(timer + static_cast<bjit::guest::Address>(offsetof(layout::KTIMER, DueTime)), static_cast<std::uint64_t>(dueTime));
+            bjit::guest::Store(timer + static_cast<bjit::guest::Address>(offsetof(layout::KTIMER, Dpc)), dpc);
+            bjit::guest::Store(timer + static_cast<bjit::guest::Address>(offsetof(layout::KTIMER, Period)), period);
             const auto position = m_Queue.emplace(due, timer);
             m_Timers.emplace(timer, Timer{ period, dpc, position });
         }
@@ -57,7 +57,7 @@ namespace bkrnl
         return wasSet;
     }
 
-    bool TimerQueue::cancel(bjit::Address timer)
+    bool TimerQueue::cancel(bjit::guest::Address timer)
     {
         std::scoped_lock lock(m_Dispatcher.lock());
         return removeLocked(timer);
@@ -86,12 +86,12 @@ namespace bkrnl
                 });
                 continue;
             }
-            const bjit::Address timer = m_Queue.begin()->second;
+            const bjit::guest::Address timer = m_Queue.begin()->second;
             Timer& entry = m_Timers.at(timer);
             m_Queue.erase(m_Queue.begin());
-            bjit::store<std::int32_t>(layout::signalStateOf(timer), 1);
+            bjit::guest::Store<std::int32_t>(layout::signalStateOf(timer), 1);
             m_Dispatcher.satisfyWaiters(timer);
-            const bjit::Address dpc = entry.DPC;
+            const bjit::guest::Address dpc = entry.DPC;
             if (entry.Period > 0)
             {
                 entry.Position = m_Queue.emplace(due + std::chrono::milliseconds(entry.Period), timer);
@@ -99,7 +99,7 @@ namespace bkrnl
             else
             {
                 m_Timers.erase(timer);
-                bjit::store<std::uint8_t>(layout::insertedOf(timer), 0);
+                bjit::guest::Store<std::uint8_t>(layout::insertedOf(timer), 0);
             }
             if (dpc != 0)
             {

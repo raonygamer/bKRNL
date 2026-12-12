@@ -59,7 +59,7 @@ namespace bkrnl::tests
         struct Section
         {
             std::uint32_t Flags;
-            bjit::Address Address;
+            bjit::guest::Address Address;
             std::uint32_t Offset;
             std::string_view Name;
         };

@@ -5,7 +5,7 @@
 #include <bkrnl/Log.hpp>
 
 #include <bjit/Error.hpp>
-#include <bjit/Recompiler.hpp>
+#include <bjit/guest/Machine.hpp>
 
 #include <cstdint>
 #include <filesystem>
@@ -54,7 +54,7 @@ namespace bkrnl
         SpeakerLayout Speakers = SpeakerLayout::Stereo;
     };
 
-    // The Xbox kernel for the title loaded in a bJIT Recompiler. It binds its exports to the
+    // The Xbox kernel for the title loaded in a bjit::guest::Machine. It binds its exports to the
     // title's kernel imports, lays out and starts the title's threads, and owns the kernel
     // objects the title creates.
     //
@@ -65,7 +65,7 @@ namespace bkrnl
     public:
         // Binds the kernel's exports and takes the recompiler's execution callbacks. The
         // recompiler must have an image loaded and outlive the kernel.
-        BKRNL_API static Result<Kernel> attach(bjit::Recompiler& recompiler, KernelOptions options = {});
+        BKRNL_API static Result<Kernel> attach(bjit::guest::Machine& recompiler, KernelOptions options = {});
 
         // Stops the title's threads, then unbinds the kernel from the recompiler.
         BKRNL_API ~Kernel();
@@ -75,7 +75,7 @@ namespace bkrnl
         Kernel& operator=(const Kernel&) = delete;
 
         // Starts the image's entry point on the title's first thread, as the Xbox does once
-        // it has loaded the title. Wait for the title with Recompiler::waitForStop.
+        // it has loaded the title. Wait for the title with guest::Machine::WaitForStop.
         BKRNL_API Result<void> start();
 
         // Title memory for the embedder's replacements of the title's libraries, such as the
@@ -84,12 +84,12 @@ namespace bkrnl
         //
         // Contiguous memory sits in the physical window, at 0x80000000 plus its physical
         // address, aligned to alignment, a power of two of at least a page. Fails with 0.
-        BKRNL_API bjit::Address allocateContiguous(std::uint32_t size, std::uint32_t alignment = 0x1000);
-        BKRNL_API void freeContiguous(bjit::Address address) noexcept;
+        BKRNL_API bjit::guest::Address allocateContiguous(std::uint32_t size, std::uint32_t alignment = 0x1000);
+        BKRNL_API void freeContiguous(bjit::guest::Address address) noexcept;
         // Pool memory, for small objects the title reads, such as resource headers. Fails
         // with 0.
-        BKRNL_API bjit::Address allocatePool(std::uint32_t size);
-        BKRNL_API void freePool(bjit::Address address) noexcept;
+        BKRNL_API bjit::guest::Address allocatePool(std::uint32_t size);
+        BKRNL_API void freePool(bjit::guest::Address address) noexcept;
 
         // Signals the event the title's handle names, as NtSetEvent does, for replacements
         // that complete the title's requests, such as an audio library's packets. Safe to
@@ -98,7 +98,7 @@ namespace bkrnl
         // Sets the KEVENT at event, one the title or its libraries laid out in title memory
         // without a handle, as KeSetEvent does: for replacements that stand in for an
         // interrupt, such as a display's vertical blank. Safe to call from any thread.
-        BKRNL_API void setEventObject(bjit::Address event);
+        BKRNL_API void setEventObject(bjit::guest::Address event);
 
         // Sends the lines of the categories given to the log, KernelOptions::Log, and no
         // others, from now on; for categories not built in, see builtLogCategories. Safe to

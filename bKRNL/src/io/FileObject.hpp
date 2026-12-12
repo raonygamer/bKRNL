@@ -18,10 +18,10 @@ namespace bkrnl
     class FileObject final : public KernelObject
     {
     public:
-        FileObject(Pool& pool, bjit::Address body, const Device& device, std::string relativePath, std::unique_ptr<VolumeFile> file, bool volume, bool write, bool synchronous) noexcept;
+        FileObject(Pool& pool, bjit::guest::Address body, const Device& device, std::string relativePath, std::unique_ptr<VolumeFile> file, bool volume, bool write, bool synchronous) noexcept;
         ~FileObject() override;
 
-        bjit::Address waitObject() const noexcept override;
+        bjit::guest::Address waitObject() const noexcept override;
 
         const Device& device() const noexcept
         {

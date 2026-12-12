@@ -6,19 +6,19 @@ namespace bkrnl
 {
     namespace
     {
-        bjit::Address fieldOf(bjit::Address body, std::size_t offset)
+        bjit::guest::Address fieldOf(bjit::guest::Address body, std::size_t offset)
         {
-            return body + static_cast<bjit::Address>(offset);
+            return body + static_cast<bjit::guest::Address>(offset);
         }
 
-        layout::KEVENT notificationEvent(bjit::Address address, std::int32_t signalState)
+        layout::KEVENT notificationEvent(bjit::guest::Address address, std::int32_t signalState)
         {
-            const bjit::Address waitList = fieldOf(address, offsetof(layout::DispatcherHeader, WaitListHead));
+            const bjit::guest::Address waitList = fieldOf(address, offsetof(layout::DispatcherHeader, WaitListHead));
             return layout::KEVENT{ { static_cast<std::uint8_t>(layout::DispatcherType::NotificationEvent), 0, sizeof(layout::KEVENT) / 4, 0, signalState, { waitList, waitList } } };
         }
     }
 
-    FileObject::FileObject(Pool& pool, bjit::Address body, const Device& device, std::string relativePath, std::unique_ptr<VolumeFile> file, bool volume, bool write, bool synchronous) noexcept :
+    FileObject::FileObject(Pool& pool, bjit::guest::Address body, const Device& device, std::string relativePath, std::unique_ptr<VolumeFile> file, bool volume, bool write, bool synchronous) noexcept :
         KernelObject(ObjectType::File, body),
         m_Pool(pool),
         m_Device(device),
@@ -34,7 +34,7 @@ namespace bkrnl
         object.Lock = notificationEvent(fieldOf(body, offsetof(layout::FILE_OBJECT, Lock)), 1);
         // Signaled while no request is in flight.
         object.Event = notificationEvent(fieldOf(body, offsetof(layout::FILE_OBJECT, Event)), 1);
-        bjit::store(body, object);
+        bjit::guest::Store(body, object);
     }
 
     FileObject::~FileObject()
@@ -47,19 +47,19 @@ namespace bkrnl
         m_Pool.free(body());
     }
 
-    bjit::Address FileObject::waitObject() const noexcept
+    bjit::guest::Address FileObject::waitObject() const noexcept
     {
         return fieldOf(body(), offsetof(layout::FILE_OBJECT, Event));
     }
 
     std::int64_t FileObject::position() const noexcept
     {
-        return bjit::load<std::int64_t>(fieldOf(body(), offsetof(layout::FILE_OBJECT, CurrentByteOffset)));
+        return bjit::guest::Load<std::int64_t>(fieldOf(body(), offsetof(layout::FILE_OBJECT, CurrentByteOffset)));
     }
 
     void FileObject::setPosition(std::int64_t position) noexcept
     {
-        bjit::store(fieldOf(body(), offsetof(layout::FILE_OBJECT, CurrentByteOffset)), position);
+        bjit::guest::Store(fieldOf(body(), offsetof(layout::FILE_OBJECT, CurrentByteOffset)), position);
     }
 
     void FileObject::moved(std::string relativePath)

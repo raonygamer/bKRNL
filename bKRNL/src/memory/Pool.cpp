@@ -4,7 +4,7 @@
 
 namespace bkrnl
 {
-    bjit::Address Pool::allocate(std::uint32_t size)
+    bjit::guest::Address Pool::allocate(std::uint32_t size)
     {
         if (size > s_LargestSmall)
         {
@@ -20,7 +20,7 @@ namespace bkrnl
         }
         const std::size_t sizeClass = size == 0 ? 0 : (size - 1) / s_Granularity;
         std::unique_lock lock(m_Mutex);
-        std::vector<bjit::Address>& freeBlocks = m_FreeBlocks[sizeClass];
+        std::vector<bjit::guest::Address>& freeBlocks = m_FreeBlocks[sizeClass];
         if (freeBlocks.empty())
         {
             lock.unlock();
@@ -40,12 +40,12 @@ namespace bkrnl
                 freeBlocks.push_back(*page + i * blockBytes);
             }
         }
-        const bjit::Address block = freeBlocks.back();
+        const bjit::guest::Address block = freeBlocks.back();
         freeBlocks.pop_back();
         return block;
     }
 
-    bool Pool::free(bjit::Address address)
+    bool Pool::free(bjit::guest::Address address)
     {
         std::unique_lock lock(m_Mutex);
         if (const auto large = m_LargeBlocks.find(address); large != m_LargeBlocks.end())
@@ -65,7 +65,7 @@ namespace bkrnl
         return true;
     }
 
-    std::uint32_t Pool::blockSize(bjit::Address address) const
+    std::uint32_t Pool::blockSize(bjit::guest::Address address) const
     {
         std::scoped_lock lock(m_Mutex);
         if (const auto large = m_LargeBlocks.find(address); large != m_LargeBlocks.end())

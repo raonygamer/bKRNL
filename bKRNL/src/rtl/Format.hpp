@@ -1,6 +1,6 @@
 #pragma once
 
-#include <bjit/Memory.hpp>
+#include <bjit/guest/Memory.hpp>
 
 #include <cstdint>
 #include <string>
@@ -26,5 +26,5 @@ namespace bkrnl
     // Formats as the Xbox kernel's printf family does, with the format string and the strings
     // it refers to in title memory: the C conversions, the h, l, ll, I64 and w length
     // modifiers, %S and %ws for wide strings, and %Z for a counted ANSI string.
-    std::string formatTitleString(bjit::Address format, FormatArguments& arguments);
+    std::string formatTitleString(bjit::guest::Address format, FormatArguments& arguments);
 }

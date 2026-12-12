@@ -22,41 +22,41 @@ namespace bkrnl
 
         static_assert(std::is_trivially_copyable_v<SHA1> && sizeof(SHA1) <= s_ContextSize);
 
-        std::span<const std::uint8_t> titleBytes(bjit::Address address, std::uint32_t size)
+        std::span<const std::uint8_t> titleBytes(bjit::guest::Address address, std::uint32_t size)
         {
-            return { bjit::toPointer<const std::uint8_t>(address), size };
+            return { bjit::guest::ToPointer<const std::uint8_t>(address), size };
         }
     }
 
     void bindCryptoExports(ExportTable& exports)
     {
-        using bjit::CallFrame;
-        using bjit::CallingConvention;
+        using bjit::guest::CallFrame;
+        using bjit::guest::CallingConvention;
 
         // VOID XcSHAInit(PUCHAR pbSHAContext)
         exports.bind(ordinal::XcSHAInit, CallingConvention::Stdcall, 1, [](CallFrame& frame)
         {
-            bjit::store(frame.argument(0), SHA1());
+            bjit::guest::Store(frame.GetArgument(0), SHA1());
         });
         // VOID XcSHAUpdate(PUCHAR pbSHAContext, PUCHAR pbInput, ULONG dwInputLength)
         exports.bind(ordinal::XcSHAUpdate, CallingConvention::Stdcall, 3, [](CallFrame& frame)
         {
-            auto hash = bjit::load<SHA1>(frame.argument(0));
-            hash.update(titleBytes(frame.argument(1), frame.argument(2)));
-            bjit::store(frame.argument(0), hash);
+            auto hash = bjit::guest::Load<SHA1>(frame.GetArgument(0));
+            hash.update(titleBytes(frame.GetArgument(1), frame.GetArgument(2)));
+            bjit::guest::Store(frame.GetArgument(0), hash);
         });
         // VOID XcSHAFinal(PUCHAR pbSHAContext, PUCHAR pbDigest)
         exports.bind(ordinal::XcSHAFinal, CallingConvention::Stdcall, 2, [](CallFrame& frame)
         {
-            auto hash = bjit::load<SHA1>(frame.argument(0));
-            bjit::store(frame.argument(1), hash.finish());
+            auto hash = bjit::guest::Load<SHA1>(frame.GetArgument(0));
+            bjit::guest::Store(frame.GetArgument(1), hash.finish());
         });
         // VOID XcHMAC(PBYTE pbKeyMaterial, ULONG cbKeyMaterial, PBYTE pbData, ULONG cbData,
         //     PBYTE pbData2, ULONG cbData2, PBYTE HmacData)
         exports.bind(ordinal::XcHMAC, CallingConvention::Stdcall, 7, [](CallFrame& frame)
         {
-            const auto digest = hmacSHA1(titleBytes(frame.argument(0), frame.argument(1)), titleBytes(frame.argument(2), frame.argument(3)), titleBytes(frame.argument(4), frame.argument(5)));
-            bjit::store(frame.argument(6), digest);
+            const auto digest = hmacSHA1(titleBytes(frame.GetArgument(0), frame.GetArgument(1)), titleBytes(frame.GetArgument(2), frame.GetArgument(3)), titleBytes(frame.GetArgument(4), frame.GetArgument(5)));
+            bjit::guest::Store(frame.GetArgument(6), digest);
         });
     }
 }

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <bjit/Memory.hpp>
+#include <bjit/guest/Memory.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -10,7 +10,7 @@
 // whose KPRCB holds the current thread, whose TlsData XDK code reads at 0x28.
 namespace bkrnl::layout
 {
-    using bjit::Address;
+    using bjit::guest::Address;
 
     struct ListEntry
     {

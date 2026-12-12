@@ -1,6 +1,6 @@
 #pragma once
 
-#include <bjit/Memory.hpp>
+#include <bjit/guest/Memory.hpp>
 
 #include <cstdint>
 #include <optional>
@@ -14,7 +14,7 @@ namespace bkrnl
         {
             std::uint16_t Length;
             std::uint16_t MaximumLength;
-            bjit::Address Buffer;
+            bjit::guest::Address Buffer;
         };
 
         static_assert(sizeof(ANSI_STRING) == 8);
@@ -24,7 +24,7 @@ namespace bkrnl
         {
             std::uint16_t Length;
             std::uint16_t MaximumLength;
-            bjit::Address Buffer;
+            bjit::guest::Address Buffer;
         };
 
         static_assert(sizeof(UNICODE_STRING) == 8);
@@ -32,7 +32,7 @@ namespace bkrnl
         struct OBJECT_ATTRIBUTES
         {
             std::uint32_t RootDirectory;
-            bjit::Address ObjectName;
+            bjit::guest::Address ObjectName;
             std::uint32_t Attributes;
         };
 
@@ -40,20 +40,20 @@ namespace bkrnl
     }
 
     // The text of a counted ANSI string in title memory.
-    inline std::string readANSIString(bjit::Address string)
+    inline std::string readANSIString(bjit::guest::Address string)
     {
-        const auto header = bjit::load<layout::ANSI_STRING>(string);
-        return std::string(bjit::toPointer<const char>(header.Buffer), header.Length);
+        const auto header = bjit::guest::Load<layout::ANSI_STRING>(string);
+        return std::string(bjit::guest::ToPointer<const char>(header.Buffer), header.Length);
     }
 
     // The name in OBJECT_ATTRIBUTES, when there are attributes and they name something.
-    inline std::optional<std::string> objectName(bjit::Address attributes)
+    inline std::optional<std::string> objectName(bjit::guest::Address attributes)
     {
         if (attributes == 0)
         {
             return std::nullopt;
         }
-        const auto fields = bjit::load<layout::OBJECT_ATTRIBUTES>(attributes);
+        const auto fields = bjit::guest::Load<layout::OBJECT_ATTRIBUTES>(attributes);
         if (fields.ObjectName == 0)
         {
             return std::nullopt;
