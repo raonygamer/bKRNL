@@ -17,7 +17,11 @@ namespace bkrnl::host
 {
     namespace
     {
-        FileError errorOf(int error) noexcept
+        /// Maps an errno value to the FileError it means.
+        ///
+        /// @param error The errno value.
+        /// @return The FileError, Other for an error with no counterpart.
+        FileError ErrorOf(int error) noexcept
         {
             switch (error)
             {
@@ -43,36 +47,49 @@ namespace bkrnl::host
             }
         }
 
-        std::unexpected<FileError> lastError() noexcept
+        /// @return The failure errno reports, ready to return as a FileResult.
+        std::unexpected<FileError> LastFailure() noexcept
         {
-            return std::unexpected(errorOf(errno));
+            return std::unexpected(ErrorOf(errno));
         }
 
-        std::int64_t timeOf(const timespec& time) noexcept
+        /// Converts a POSIX time to the kernel's.
+        ///
+        /// @param time Time since 1970.
+        /// @return The same time in 100 ns units since 1601.
+        std::int64_t TimeOf(const timespec& time) noexcept
         {
             return std::int64_t(time.tv_sec) * 10000000 + time.tv_nsec / 100 + clock::UnixEpochOffset;
         }
 
-        FileStatus statusFrom(const struct stat& info) noexcept
+        /// Converts what stat reports to a FileStatus.
+        ///
+        /// @param info What stat, fstat or fstatat filled in.
+        /// @return The status; a file the owner may not write is read-only.
+        FileStatus StatusFrom(const struct stat& info) noexcept
         {
             return FileStatus{
                 .Directory = S_ISDIR(info.st_mode),
                 .ReadOnly = (info.st_mode & S_IWUSR) == 0,
                 .Size = S_ISDIR(info.st_mode) ? 0 : static_cast<std::uint64_t>(info.st_size),
                 .AllocationSize = static_cast<std::uint64_t>(info.st_blocks) * 512,
-                .LastAccessTime = timeOf(info.st_atim),
-                .LastWriteTime = timeOf(info.st_mtim),
-                .ChangeTime = timeOf(info.st_ctim),
+                .LastAccessTime = TimeOf(info.st_atim),
+                .LastWriteTime = TimeOf(info.st_mtim),
+                .ChangeTime = TimeOf(info.st_ctim),
             };
         }
 
-        int descriptor(std::intptr_t handle) noexcept
+        /// Unwraps a File's native handle on Linux.
+        ///
+        /// @param handle The File's native handle.
+        /// @return The file descriptor it holds.
+        int Descriptor(std::intptr_t handle) noexcept
         {
             return static_cast<int>(handle);
         }
     }
 
-    FileResult<File> File::open(const std::filesystem::path& path, OpenMode mode, bool write, bool truncate)
+    FileResult<File> File::Open(const std::filesystem::path& path, OpenMode mode, bool write, bool truncate)
     {
         int flags = (write ? O_RDWR : O_RDONLY) | O_CLOEXEC;
         if (mode == OpenMode::New)
@@ -90,7 +107,7 @@ namespace bkrnl::host
         const int fd = ::open(path.c_str(), flags, 0644);
         if (fd < 0)
         {
-            return lastError();
+            return LastFailure();
         }
         struct stat info;
         if (::fstat(fd, &info) == 0 && S_ISDIR(info.st_mode))
@@ -102,7 +119,7 @@ namespace bkrnl::host
     }
 
     File::File(File&& other) noexcept :
-        m_Handle(std::exchange(other.m_Handle, -1))
+        handle(std::exchange(other.handle, -1))
     {
     }
 
@@ -110,36 +127,36 @@ namespace bkrnl::host
     {
         if (this != &other)
         {
-            if (m_Handle >= 0)
+            if (handle >= 0)
             {
-                ::close(descriptor(m_Handle));
+                ::close(Descriptor(handle));
             }
-            m_Handle = std::exchange(other.m_Handle, -1);
+            handle = std::exchange(other.handle, -1);
         }
         return *this;
     }
 
     File::~File()
     {
-        if (m_Handle >= 0)
+        if (handle >= 0)
         {
-            ::close(descriptor(m_Handle));
+            ::close(Descriptor(handle));
         }
     }
 
-    FileResult<std::size_t> File::read(std::uint64_t offset, std::span<std::byte> buffer) const
+    FileResult<std::size_t> File::Read(std::uint64_t offset, std::span<std::byte> buffer) const
     {
         std::size_t done = 0;
         while (done < buffer.size())
         {
-            const ssize_t count = ::pread(descriptor(m_Handle), buffer.data() + done, buffer.size() - done, static_cast<off_t>(offset + done));
+            const ssize_t count = ::pread(Descriptor(handle), buffer.data() + done, buffer.size() - done, static_cast<off_t>(offset + done));
             if (count < 0)
             {
                 if (errno == EINTR)
                 {
                     continue;
                 }
-                return lastError();
+                return LastFailure();
             }
             if (count == 0)
             {
@@ -150,69 +167,69 @@ namespace bkrnl::host
         return done;
     }
 
-    FileResult<std::size_t> File::write(std::uint64_t offset, std::span<const std::byte> data) const
+    FileResult<std::size_t> File::Write(std::uint64_t offset, std::span<const std::byte> data) const
     {
         std::size_t done = 0;
         while (done < data.size())
         {
-            const ssize_t count = ::pwrite(descriptor(m_Handle), data.data() + done, data.size() - done, static_cast<off_t>(offset + done));
+            const ssize_t count = ::pwrite(Descriptor(handle), data.data() + done, data.size() - done, static_cast<off_t>(offset + done));
             if (count < 0)
             {
                 if (errno == EINTR)
                 {
                     continue;
                 }
-                return lastError();
+                return LastFailure();
             }
             done += static_cast<std::size_t>(count);
         }
         return done;
     }
 
-    FileResult<FileStatus> File::status() const
+    FileResult<FileStatus> File::GetStatus() const
     {
         struct stat info;
-        if (::fstat(descriptor(m_Handle), &info) != 0)
+        if (::fstat(Descriptor(handle), &info) != 0)
         {
-            return lastError();
+            return LastFailure();
         }
-        return statusFrom(info);
+        return StatusFrom(info);
     }
 
-    FileResult<void> File::resize(std::uint64_t size) const
+    FileResult<void> File::Resize(std::uint64_t size) const
     {
-        if (::ftruncate(descriptor(m_Handle), static_cast<off_t>(size)) != 0)
+        if (::ftruncate(Descriptor(handle), static_cast<off_t>(size)) != 0)
         {
-            return lastError();
+            return LastFailure();
         }
         return {};
     }
 
-    FileResult<void> File::flush() const
+    FileResult<void> File::Flush() const
     {
-        if (::fdatasync(descriptor(m_Handle)) != 0)
+        if (::fdatasync(Descriptor(handle)) != 0)
         {
-            return lastError();
+            return LastFailure();
         }
         return {};
     }
 
-    FileResult<FileStatus> statusOf(const std::filesystem::path& path)
+    FileResult<FileStatus> StatusOf(const std::filesystem::path& path)
     {
         struct stat info;
         if (::stat(path.c_str(), &info) != 0)
         {
-            return lastError();
+            return LastFailure();
         }
-        return statusFrom(info);
+        return StatusFrom(info);
     }
 
-    FileResult<std::vector<DirectoryEntry>> listDirectory(const std::filesystem::path& path)
+    FileResult<std::vector<DirectoryEntry>> ListDirectory(const std::filesystem::path& path)
     {
         DIR* const directory = ::opendir(path.c_str());
         if (!directory)
         {
-            return lastError();
+            return LastFailure();
         }
         const int fd = ::dirfd(directory);
         std::vector<DirectoryEntry> entries;
@@ -228,22 +245,22 @@ namespace bkrnl::host
             {
                 continue;
             }
-            entries.push_back(DirectoryEntry{ std::string(name), statusFrom(info) });
+            entries.push_back(DirectoryEntry{ std::string(name), StatusFrom(info) });
         }
         ::closedir(directory);
         return entries;
     }
 
-    FileResult<void> createDirectory(const std::filesystem::path& path)
+    FileResult<void> MakeDirectory(const std::filesystem::path& path)
     {
         if (::mkdir(path.c_str(), 0755) != 0)
         {
-            return lastError();
+            return LastFailure();
         }
         return {};
     }
 
-    FileResult<void> remove(const std::filesystem::path& path)
+    FileResult<void> Remove(const std::filesystem::path& path)
     {
         if (::unlink(path.c_str()) == 0)
         {
@@ -256,29 +273,29 @@ namespace bkrnl::host
                 return {};
             }
         }
-        return lastError();
+        return LastFailure();
     }
 
-    FileResult<void> rename(const std::filesystem::path& from, const std::filesystem::path& to, bool replace)
+    FileResult<void> Rename(const std::filesystem::path& from, const std::filesystem::path& to, bool replace)
     {
         if (::renameat2(AT_FDCWD, from.c_str(), AT_FDCWD, to.c_str(), replace ? 0 : RENAME_NOREPLACE) != 0)
         {
-            return lastError();
+            return LastFailure();
         }
         return {};
     }
 
-    FileResult<VolumeSpace> volumeSpace(const std::filesystem::path& path)
+    FileResult<VolumeSpace> GetVolumeSpace(const std::filesystem::path& path)
     {
         struct statvfs info;
         if (::statvfs(path.c_str(), &info) != 0)
         {
-            return lastError();
+            return LastFailure();
         }
         return VolumeSpace{ std::uint64_t(info.f_blocks) * info.f_frsize, std::uint64_t(info.f_bavail) * info.f_frsize };
     }
 
-    std::filesystem::path resolve(const std::filesystem::path& root, std::string_view relative)
+    std::filesystem::path Resolve(const std::filesystem::path& root, std::string_view relative)
     {
         std::filesystem::path path = root;
         bool exists = true;

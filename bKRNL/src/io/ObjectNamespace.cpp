@@ -15,21 +15,31 @@ namespace bkrnl
 {
     namespace
     {
-        constexpr std::uint32_t s_Partitions = 7;
-        constexpr std::uint8_t s_FileDeviceCDROM = 0x02;
-        constexpr std::uint8_t s_FileDeviceDisk = 0x07;
-        constexpr std::string_view s_DiscName = "\\device\\cdrom0";
-        constexpr std::string_view s_LinkPrefix = "\\??\\";
-        constexpr std::size_t s_MaximumLinkDepth = 8;
-        // The drive letters the XDK gives partitions 1 to 7.
-        constexpr std::array<char, s_Partitions> s_DriveLetters{ 'E', 'C', 'X', 'Y', 'Z', 'F', 'G' };
+        /// The hard disk's partitions, numbered from 1.
+        constexpr std::uint32_t Partitions = 7;
+        /// DEVICE_OBJECT::DeviceType of the disc, FILE_DEVICE_CD_ROM.
+        constexpr std::uint8_t FileDeviceCDROM = 0x02;
+        /// DEVICE_OBJECT::DeviceType of the hard disk, FILE_DEVICE_DISK.
+        constexpr std::uint8_t FileDeviceDisk = 0x07;
+        /// The disc's object name, lower-cased.
+        constexpr std::string_view DiscName = "\\device\\cdrom0";
+        /// The directory symbolic links are under.
+        constexpr std::string_view LinkPrefix = "\\??\\";
+        /// The most links one name is resolved through, so that a cycle of links ends.
+        constexpr std::size_t MaximumLinkDepth = 8;
+        /// The drive letters the XDK gives partitions 1 to 7.
+        constexpr std::array<char, Partitions> DriveLetters{ 'E', 'C', 'X', 'Y', 'Z', 'F', 'G' };
 
-        // Partition's folder in storageRoot: PartitionN, or where only it exists, the folder
-        // named for its drive letter, as hard disks were laid out before.
-        std::filesystem::path partitionFolder(const std::filesystem::path& storageRoot, std::uint32_t partition)
+        /// Finds a partition's folder: PartitionN, or where only it exists, the folder named
+        /// for its drive letter, as hard disks were laid out before.
+        ///
+        /// @param storageRoot The host folder that holds the hard disk.
+        /// @param partition The partition's number, 1 to 7.
+        /// @return The folder's host path, which need not exist.
+        std::filesystem::path PartitionFolder(const std::filesystem::path& storageRoot, std::uint32_t partition)
         {
             std::filesystem::path folder = storageRoot / std::format("Partition{}", partition);
-            std::filesystem::path lettered = storageRoot / std::string(1, s_DriveLetters[partition - 1]);
+            std::filesystem::path lettered = storageRoot / std::string(1, DriveLetters[partition - 1]);
             std::error_code error;
             if (!std::filesystem::exists(folder, error) && std::filesystem::is_directory(lettered, error))
             {
@@ -38,7 +48,11 @@ namespace bkrnl
             return folder;
         }
 
-        std::string lowered(std::string_view text)
+        /// Lower-cases ASCII letters, as object names are matched.
+        ///
+        /// @param text The name.
+        /// @return It with A to Z lower-cased; other bytes unchanged.
+        std::string Lowered(std::string_view text)
         {
             std::string result(text);
             std::ranges::transform(result, result.begin(), [](unsigned char c)
@@ -48,13 +62,22 @@ namespace bkrnl
             return result;
         }
 
-        bool startsWith(std::string_view text, std::string_view prefix)
+        /// Tells whether text starts with a prefix.
+        ///
+        /// @param text The text.
+        /// @param prefix The prefix, matched exactly.
+        /// @return Whether @p text starts with @p prefix.
+        bool StartsWith(std::string_view text, std::string_view prefix)
         {
             return text.size() >= prefix.size() && text.substr(0, prefix.size()) == prefix;
         }
 
-        // Normalizes the components below a device root, rejecting those that would leave it.
-        std::optional<std::string> normalized(std::string_view relative)
+        /// Normalizes the components below a device root, rejecting those that would leave it.
+        ///
+        /// @param relative The '\'-separated components.
+        /// @return Them without empty components, or nothing where one is "." or "..", or
+        ///         holds a '/'.
+        std::optional<std::string> Normalized(std::string_view relative)
         {
             std::string result;
             while (!relative.empty())
@@ -80,7 +103,7 @@ namespace bkrnl
         }
     }
 
-    void ObjectNamespace::initialize(KernelData& data, std::unique_ptr<Volume> disc, const std::filesystem::path& storageRoot)
+    void ObjectNamespace::Initialize(KernelData& data, std::unique_ptr<Volume> disc, const std::filesystem::path& storageRoot)
     {
         const auto add = [&](std::string name, DeviceKind kind, std::uint32_t partition, std::unique_ptr<Volume> files)
         {
@@ -89,37 +112,37 @@ namespace bkrnl
             device->Kind = kind;
             device->Partition = partition;
             device->Files = std::move(files);
-            device->Object = data.allocate(sizeof(layout::DEVICE_OBJECT), 8);
+            device->Object = data.Allocate(sizeof(layout::DEVICE_OBJECT), 8);
             layout::DEVICE_OBJECT object{};
             object.Type = layout::DeviceObjectType;
             object.Size = sizeof(layout::DEVICE_OBJECT);
             object.ReferenceCount = 1;
             object.MountedOrSelfDevice = device->Object;
-            object.DeviceType = kind == DeviceKind::Disc ? s_FileDeviceCDROM : s_FileDeviceDisk;
+            object.DeviceType = kind == DeviceKind::Disc ? FileDeviceCDROM : FileDeviceDisk;
             object.StackSize = 1;
-            object.SectorSize = device->sectorSize();
+            object.SectorSize = device->GetSectorSize();
             bjit::guest::Store(device->Object, object);
-            m_Devices.push_back(std::move(device));
+            devices.push_back(std::move(device));
         };
         if (disc)
         {
-            add(std::string(s_DiscName), DeviceKind::Disc, 0, std::move(disc));
+            add(std::string(DiscName), DeviceKind::Disc, 0, std::move(disc));
         }
         if (!storageRoot.empty())
         {
             add("\\device\\harddisk0\\partition0", DeviceKind::Disk, 0, std::make_unique<HostVolume>(storageRoot / "Partition0.bin", HostVolume::Layout::SectorFile));
-            for (std::uint32_t partition = 1; partition <= s_Partitions; partition++)
+            for (std::uint32_t partition = 1; partition <= Partitions; partition++)
             {
-                add(std::format("\\device\\harddisk0\\partition{}", partition), DeviceKind::Partition, partition, std::make_unique<HostVolume>(partitionFolder(storageRoot, partition), HostVolume::Layout::Folder));
+                add(std::format("\\device\\harddisk0\\partition{}", partition), DeviceKind::Partition, partition, std::make_unique<HostVolume>(PartitionFolder(storageRoot, partition), HostVolume::Layout::Folder));
             }
         }
     }
 
-    const Device* ObjectNamespace::findDevice(std::string_view lowered, std::size_t& consumed) const
+    const Device* ObjectNamespace::FindDevice(std::string_view lowered, std::size_t& consumed) const
     {
-        for (const auto& device : m_Devices)
+        for (const auto& device : devices)
         {
-            if (startsWith(lowered, device->Name) && (lowered.size() == device->Name.size() || lowered[device->Name.size()] == '\\'))
+            if (StartsWith(lowered, device->Name) && (lowered.size() == device->Name.size() || lowered[device->Name.size()] == '\\'))
             {
                 consumed = device->Name.size();
                 return device.get();
@@ -128,38 +151,38 @@ namespace bkrnl
         return nullptr;
     }
 
-    std::variant<ObjectNamespace::DevicePath, std::uint32_t> ObjectNamespace::resolve(std::string_view name, const FileObject* root) const
+    std::variant<ObjectNamespace::DevicePath, std::uint32_t> ObjectNamespace::Resolve(std::string_view name, const FileObject* root) const
     {
         if (root)
         {
-            const auto relative = normalized(name);
+            const auto relative = Normalized(name);
             if (!relative)
             {
                 return status::ObjectNameInvalid;
             }
-            std::string path = root->relativePath();
+            std::string path = root->GetRelativePath();
             if (!path.empty() && !relative->empty())
             {
                 path.push_back('\\');
             }
             path += *relative;
-            return DevicePath{ &root->device(), std::move(path) };
+            return DevicePath{ &root->GetDevice(), std::move(path) };
         }
 
         std::string path(name);
         for (std::size_t depth = 0;; depth++)
         {
-            const std::string lower = lowered(path);
-            if (startsWith(lower, s_LinkPrefix))
+            const std::string lower = Lowered(path);
+            if (StartsWith(lower, LinkPrefix))
             {
-                if (depth == s_MaximumLinkDepth)
+                if (depth == MaximumLinkDepth)
                 {
                     return status::ObjectNameInvalid;
                 }
-                const std::size_t end = std::min(lower.find('\\', s_LinkPrefix.size()), lower.size());
-                std::shared_lock lock(m_LinksMutex);
-                const auto link = m_Links.find(lower.substr(0, end));
-                if (link == m_Links.end())
+                const std::size_t end = std::min(lower.find('\\', LinkPrefix.size()), lower.size());
+                std::shared_lock lock(linksMutex);
+                const auto link = links.find(lower.substr(0, end));
+                if (link == links.end())
                 {
                     return end == lower.size() ? status::ObjectNameNotFound : status::ObjectPathNotFound;
                 }
@@ -167,12 +190,12 @@ namespace bkrnl
                 continue;
             }
             std::size_t consumed = 0;
-            const Device* const device = findDevice(lower, consumed);
+            const Device* const device = FindDevice(lower, consumed);
             if (!device)
             {
                 return status::ObjectPathNotFound;
             }
-            auto relative = normalized(std::string_view(path).substr(consumed));
+            auto relative = Normalized(std::string_view(path).substr(consumed));
             if (!relative)
             {
                 return status::ObjectNameInvalid;
@@ -181,26 +204,26 @@ namespace bkrnl
         }
     }
 
-    std::uint32_t ObjectNamespace::createLink(std::string_view name, std::string_view target)
+    std::uint32_t ObjectNamespace::CreateLink(std::string_view name, std::string_view target)
     {
-        std::unique_lock lock(m_LinksMutex);
-        if (!m_Links.emplace(lowered(name), std::string(target)).second)
+        std::unique_lock lock(linksMutex);
+        if (!links.emplace(Lowered(name), std::string(target)).second)
         {
             return status::ObjectNameCollision;
         }
         return status::Success;
     }
 
-    std::uint32_t ObjectNamespace::deleteLink(std::string_view name)
+    std::uint32_t ObjectNamespace::DeleteLink(std::string_view name)
     {
-        std::unique_lock lock(m_LinksMutex);
-        return m_Links.erase(lowered(name)) != 0 ? status::Success : status::ObjectNameNotFound;
+        std::unique_lock lock(linksMutex);
+        return links.erase(Lowered(name)) != 0 ? status::Success : status::ObjectNameNotFound;
     }
 
-    std::optional<std::string> ObjectNamespace::linkTarget(std::string_view name) const
+    std::optional<std::string> ObjectNamespace::LinkTarget(std::string_view name) const
     {
-        std::shared_lock lock(m_LinksMutex);
-        const auto it = m_Links.find(lowered(name));
-        return it == m_Links.end() ? std::nullopt : std::optional(it->second);
+        std::shared_lock lock(linksMutex);
+        const auto it = links.find(Lowered(name));
+        return it == links.end() ? std::nullopt : std::optional(it->second);
     }
 }

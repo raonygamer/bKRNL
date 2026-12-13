@@ -13,66 +13,88 @@
 
 namespace bkrnl
 {
-    // The kernel's memory: the physical budget, and the regions of the Xbox address space
-    // with their allocators.
+    /// The kernel's memory: the physical budget, and the regions of the Xbox address space
+    /// with their allocators.
     class MemoryManager
     {
     public:
-        MemoryManager(bjit::guest::Machine& recompiler, const Log& log);
+        /// Makes the memory manager, reserving nothing yet: see Initialize.
+        ///
+        /// @param guestMachine The machine whose memory it manages, which must outlive it and
+        ///        have the title's executable loaded by Initialize.
+        /// @param logSink Where it tells of allocations, which must outlive it.
+        MemoryManager(bjit::guest::Machine& guestMachine, const Log& logSink);
 
-        // Reserves the kernel's regions and records the loaded image.
-        bjit::Result<void> initialize();
-        void bindExports(ExportTable& exports);
+        /// Reserves the kernel's regions, sets aside the GPU's instance memory at the top of
+        /// RAM, and records the loaded image.
+        ///
+        /// @return Nothing, the machine's error when a region cannot be reserved, or
+        ///         OutOfMemory when the instance memory cannot be set aside.
+        bjit::Result<void> Initialize();
+        /// Binds the pool (Ex), Mm and virtual memory (Nt) exports.
+        ///
+        /// @param exports The table to bind them in.
+        void BindExports(ExportTable& exports);
 
-        // Whether physical memory is also seen write-combined, at space::WriteCombinedBase.
-        bool writeCombinedMapped() const noexcept
+        /// @return Whether physical memory is also seen write-combined, at
+        ///         space::WriteCombinedBase.
+        bool IsWriteCombinedMapped() const noexcept
         {
-            return m_Data.mirrored() && m_PhysicalWindow.mirrored();
+            return kernelData.IsMirrored() && physicalWindow.IsMirrored();
         }
 
-        PhysicalMemory& physical() noexcept
+        /// @return The console's RAM budget.
+        PhysicalMemory& GetPhysical() noexcept
         {
-            return m_Physical;
+            return physical;
         }
 
-        KernelData& data() noexcept
+        /// @return The kernel's variables in the first megabyte of physical memory.
+        KernelData& GetKernelData() noexcept
         {
-            return m_Data;
+            return kernelData;
         }
 
-        // Kernel stacks and other whole pages of system memory.
-        MemoryRegion& system() noexcept
+        /// @return The system region, for kernel stacks and other whole pages of system memory.
+        MemoryRegion& GetSystem() noexcept
         {
-            return m_System;
+            return system;
         }
 
-        Pool& pool() noexcept
+        /// @return The kernel pool.
+        Pool& GetPool() noexcept
         {
-            return m_Pool;
+            return pool;
         }
 
-        ContiguousMemory& contiguous() noexcept
+        /// @return The physically contiguous memory.
+        ContiguousMemory& GetContiguous() noexcept
         {
-            return m_Contiguous;
+            return contiguous;
         }
 
-        VirtualMemory& virtualMemory() noexcept
+        /// @return The title's virtual address space.
+        VirtualMemory& GetVirtualMemory() noexcept
         {
-            return m_Virtual;
+            return virtualMemory;
         }
 
     private:
-        // Tells of a contiguous allocation of size bytes, at address or failed where it is 0.
-        void logContiguous(std::uint32_t size, bjit::guest::Address address) const;
+        /// Tells of a contiguous allocation.
+        ///
+        /// @param size The bytes asked for.
+        /// @param address Where they were allocated, or 0 where the allocation failed.
+        void LogContiguous(std::uint32_t size, bjit::guest::Address address) const;
 
-        bjit::guest::Machine& m_Recompiler;
-        const Log& m_Log;
-        PhysicalMemory m_Physical;
-        KernelData m_Data;
-        MemoryRegion m_System;
-        MemoryRegion m_PhysicalWindow;
-        Pool m_Pool;
-        ContiguousMemory m_Contiguous;
-        VirtualMemory m_Virtual;
+        bjit::guest::Machine& machine; ///< The machine whose memory it manages.
+        const Log& log;                ///< Where it tells of allocations.
+        PhysicalMemory physical;       ///< The console's RAM budget, 64 MB of pages.
+        KernelData kernelData;         ///< The kernel's variables in the first megabyte.
+        MemoryRegion system;           ///< The system range, for kernel stacks and the pool.
+        /// Physical memory above the kernel's megabyte, mirrored in the write-combined view.
+        MemoryRegion physicalWindow;
+        Pool pool;                   ///< The kernel pool, in the system region.
+        ContiguousMemory contiguous; ///< Contiguous memory, in the physical window.
+        VirtualMemory virtualMemory; ///< The title's virtual address space.
     };
 }

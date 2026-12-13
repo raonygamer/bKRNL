@@ -5,22 +5,32 @@
 
 namespace bkrnl
 {
-    // The console's RAM, as a budget of pages. Every committed page of title-visible memory,
-    // whatever its address, is charged to it, so that titles see the free memory an Xbox
-    // would report and allocations fail where they would on one. Lock-free.
+    /// The console's RAM, as a budget of pages.
+    ///
+    /// Every committed page of title-visible memory, whatever its address, is charged to it, so
+    /// that titles see the free memory an Xbox would report and allocations fail where they
+    /// would on one.
+    ///
+    /// @note Lock-free: any thread may charge and release at once.
     class PhysicalMemory
     {
     public:
-        explicit PhysicalMemory(std::uint32_t totalPages) noexcept :
-            m_TotalPages(totalPages),
-            m_AvailablePages(totalPages)
+        /// Makes a budget with all its pages available.
+        ///
+        /// @param ramPages The pages of RAM the console has.
+        explicit PhysicalMemory(std::uint32_t ramPages) noexcept :
+            totalPages(ramPages),
+            availablePages(ramPages)
         {
         }
 
-        // Charges pages; false, with nothing charged, when not enough are left.
-        bool charge(std::uint32_t pages) noexcept
+        /// Charges pages to the budget.
+        ///
+        /// @param pages The pages to charge.
+        /// @return True, or false with nothing charged when fewer than @p pages are left.
+        bool Charge(std::uint32_t pages) noexcept
         {
-            std::uint32_t available = m_AvailablePages.load(std::memory_order_relaxed);
+            std::uint32_t available = availablePages.load(std::memory_order_relaxed);
             do
             {
                 if (available < pages)
@@ -28,27 +38,32 @@ namespace bkrnl
                     return false;
                 }
             }
-            while (!m_AvailablePages.compare_exchange_weak(available, available - pages, std::memory_order_relaxed));
+            while (!availablePages.compare_exchange_weak(available, available - pages, std::memory_order_relaxed));
             return true;
         }
 
-        void release(std::uint32_t pages) noexcept
+        /// Gives back pages a Charge took.
+        ///
+        /// @param pages The pages to give back.
+        void Release(std::uint32_t pages) noexcept
         {
-            m_AvailablePages.fetch_add(pages, std::memory_order_relaxed);
+            availablePages.fetch_add(pages, std::memory_order_relaxed);
         }
 
-        std::uint32_t totalPages() const noexcept
+        /// @return The pages of RAM the console has.
+        std::uint32_t GetTotalPages() const noexcept
         {
-            return m_TotalPages;
+            return totalPages;
         }
 
-        std::uint32_t availablePages() const noexcept
+        /// @return The pages not charged.
+        std::uint32_t GetAvailablePages() const noexcept
         {
-            return m_AvailablePages.load(std::memory_order_relaxed);
+            return availablePages.load(std::memory_order_relaxed);
         }
 
     private:
-        std::uint32_t m_TotalPages;
-        std::atomic<std::uint32_t> m_AvailablePages;
+        std::uint32_t totalPages;                  ///< The pages of RAM the console has.
+        std::atomic<std::uint32_t> availablePages; ///< The pages not charged.
     };
 }

@@ -16,50 +16,62 @@ namespace bkrnl::tests
 {
     namespace
     {
-        constexpr bjit::guest::Address s_Markers = TitleImage::DataAddress + 0x100;
+        /// Where the test titles record what they saw, 32 bits each, for Marker.
+        constexpr bjit::guest::Address Markers = TitleImage::DataAddress + 0x100;
 
-        // Runs a title on the kernel until it stops, then returns how it stopped.
-        std::optional<bjit::guest::StopInfo> run(bjit::guest::Machine& recompiler, KernelOptions options = {})
+        /// Runs a title on the kernel until it stops, its log discarded.
+        ///
+        /// @param machine The machine, with the title loaded.
+        /// @param options What the kernel serves the title; its log is replaced.
+        /// @return How the title stopped, or nothing where the kernel did not attach or
+        ///         start, or the wait failed.
+        std::optional<bjit::guest::StopInfo> Run(bjit::guest::Machine& machine, KernelOptions options = {})
         {
             options.Log = [](LogCategory, std::string_view)
             {
             };
-            auto kernel = Kernel::attach(recompiler, std::move(options));
+            auto kernel = Kernel::Attach(machine, std::move(options));
             BKRNL_CHECK(kernel);
-            if (!kernel || !kernel->start())
+            if (!kernel || !kernel->Start())
             {
                 return std::nullopt;
             }
-            auto stop = recompiler.WaitForStop();
+            auto stop = machine.WaitForStop();
             return stop ? std::optional(*stop) : std::nullopt;
         }
 
-        std::uint32_t marker(std::uint32_t index)
+        /// @param index A marker's index.
+        /// @return What the title recorded in it.
+        std::uint32_t Marker(std::uint32_t index)
         {
-            return bjit::guest::Load<std::uint32_t>(s_Markers + index * 4);
+            return bjit::guest::Load<std::uint32_t>(Markers + index * 4);
         }
 
-        const TestCase s_Names("Export names come from the kernel's ordinal table", []
+        /// Checks ExportName against known ordinals and ones without an export.
+        const TestCase Names("Export names come from the kernel's ordinal table", []
         {
-            BKRNL_CHECK(exportName(255) == "PsCreateSystemThreadEx");
-            BKRNL_CHECK(exportName(187) == "NtClose");
-            BKRNL_CHECK(exportName(0).empty());
-            BKRNL_CHECK(exportName(1000).empty());
+            BKRNL_CHECK(ExportName(255) == "PsCreateSystemThreadEx");
+            BKRNL_CHECK(ExportName(187) == "NtClose");
+            BKRNL_CHECK(ExportName(0).empty());
+            BKRNL_CHECK(ExportName(1000).empty());
         });
 
-        const TestCase s_NeedsImage("Attaching needs a loaded image", []
+        /// Checks Kernel::Attach fails with NotLoaded on a machine without an image.
+        const TestCase NeedsImage("Attaching needs a loaded image", []
         {
-            bjit::guest::Machine recompiler;
-            auto kernel = Kernel::attach(recompiler);
+            bjit::guest::Machine machine;
+            auto kernel = Kernel::Attach(machine);
             BKRNL_CHECK(!kernel && kernel.error().Code == bjit::ErrorCode::NotLoaded);
         });
 
-        const TestCase s_EmbedderMemory("The embedder takes title memory from the kernel", []
+        /// Checks the embedder's contiguous memory, its write-combined view, pool memory and
+        /// events: by handle and laid out inline.
+        const TestCase EmbedderMemory("The embedder takes title memory from the kernel", []
         {
-            constexpr std::uint8_t code[] = { 0xC3 }; // ret
-            bjit::guest::Machine recompiler;
-            BKRNL_CHECK(recompiler.LoadXBE(bjit::xbe::File::Parse(TitleImage::build(code, {})).value()));
-            auto kernel = Kernel::attach(recompiler, { .Log = [](LogCategory, std::string_view)
+            constexpr std::uint8_t Code[] = { 0xC3 }; // ret
+            bjit::guest::Machine machine;
+            BKRNL_CHECK(machine.LoadXBE(bjit::xbe::File::Parse(TitleImage::Build(Code, {})).value()));
+            auto kernel = Kernel::Attach(machine, { .Log = [](LogCategory, std::string_view)
             {
             } });
             BKRNL_CHECK(kernel);
@@ -67,7 +79,7 @@ namespace bkrnl::tests
             {
                 return;
             }
-            const bjit::guest::Address contiguous = kernel->allocateContiguous(0x5000, 0x10000);
+            const bjit::guest::Address contiguous = kernel->AllocateContiguous(0x5000, 0x10000);
             BKRNL_CHECK(contiguous >= 0x80000000 && contiguous % 0x10000 == 0);
             bjit::guest::Store<std::uint32_t>(contiguous + 0x4FFC, 0x12345678);
             BKRNL_CHECK(bjit::guest::Load<std::uint32_t>(contiguous + 0x4FFC) == 0x12345678);
@@ -76,40 +88,42 @@ namespace bkrnl::tests
             BKRNL_CHECK(bjit::guest::Load<std::uint32_t>(writeCombined + 0x4FFC) == 0x12345678);
             bjit::guest::Store<std::uint32_t>(writeCombined + 0x10, 0xABCD);
             BKRNL_CHECK(bjit::guest::Load<std::uint32_t>(contiguous + 0x10) == 0xABCD);
-            BKRNL_CHECK(kernel->allocateContiguous(0x1000, 0x3000) == 0);
-            kernel->freeContiguous(contiguous);
-            BKRNL_CHECK(kernel->allocateContiguous(0x5000, 0x10000) == contiguous);
+            BKRNL_CHECK(kernel->AllocateContiguous(0x1000, 0x3000) == 0);
+            kernel->FreeContiguous(contiguous);
+            BKRNL_CHECK(kernel->AllocateContiguous(0x5000, 0x10000) == contiguous);
             BKRNL_CHECK(bjit::guest::Load<std::uint32_t>(writeCombined + 0x10) == 0);
 
-            const bjit::guest::Address header = kernel->allocatePool(0x18);
+            const bjit::guest::Address header = kernel->AllocatePool(0x18);
             BKRNL_CHECK(header != 0);
             bjit::guest::Store<std::uint32_t>(header + 0x14, 1);
-            kernel->freePool(header);
+            kernel->FreePool(header);
 
-            BKRNL_CHECK(!kernel->setEvent(0));
-            BKRNL_CHECK(!kernel->setEvent(0x1234));
+            BKRNL_CHECK(!kernel->SetEvent(0));
+            BKRNL_CHECK(!kernel->SetEvent(0x1234));
 
             // An event laid out inline, as a library does: a notification event, not
             // signalled, with an empty wait list.
-            const bjit::guest::Address event = kernel->allocatePool(0x10);
+            const bjit::guest::Address event = kernel->AllocatePool(0x10);
             BKRNL_CHECK(event != 0);
             bjit::guest::Store<std::uint32_t>(event, 0x00040000);
             bjit::guest::Store<std::uint32_t>(event + 4, 0);
             bjit::guest::Store<std::uint32_t>(event + 8, event + 8);
             bjit::guest::Store<std::uint32_t>(event + 12, event + 8);
-            kernel->setEventObject(event);
+            kernel->SetEventObject(event);
             BKRNL_CHECK(bjit::guest::Load<std::int32_t>(event + 4) == 1);
-            kernel->freePool(event);
+            kernel->FreePool(event);
         });
 
-        const TestCase s_AttachedThreads("A host thread that calls title code is a kernel thread of its own", []
+        /// Checks that a host thread calling title code gets an ETHREAD of its own, which it
+        /// keeps from call to call.
+        const TestCase AttachedThreads("A host thread that calls title code is a kernel thread of its own", []
         {
             // The entry point returns at once; at +1: mov eax, fs:[0x28], the current
             // ETHREAD; ret.
-            constexpr std::uint8_t code[] = { 0xC3, 0x64, 0xA1, 0x28, 0x00, 0x00, 0x00, 0xC3 };
-            bjit::guest::Machine recompiler;
-            BKRNL_CHECK(recompiler.LoadXBE(bjit::xbe::File::Parse(TitleImage::build(code, {})).value()));
-            auto kernel = Kernel::attach(recompiler, { .Log = [](LogCategory, std::string_view)
+            constexpr std::uint8_t Code[] = { 0xC3, 0x64, 0xA1, 0x28, 0x00, 0x00, 0x00, 0xC3 };
+            bjit::guest::Machine machine;
+            BKRNL_CHECK(machine.LoadXBE(bjit::xbe::File::Parse(TitleImage::Build(Code, {})).value()));
+            auto kernel = Kernel::Attach(machine, { .Log = [](LogCategory, std::string_view)
             {
             } });
             BKRNL_CHECK(kernel);
@@ -117,23 +131,23 @@ namespace bkrnl::tests
             {
                 return;
             }
-            const auto first = recompiler.Call(TitleImage::TextAddress + 1, {});
+            const auto first = machine.Call(TitleImage::TextAddress + 1, {});
             BKRNL_CHECK(first.Status == bjit::guest::CallStatus::Returned && first.EAX >= 0x80000000);
             // The same thread keeps its ETHREAD; another host thread gets its own.
-            const auto again = recompiler.Call(TitleImage::TextAddress + 1, {});
+            const auto again = machine.Call(TitleImage::TextAddress + 1, {});
             BKRNL_CHECK(again.Status == bjit::guest::CallStatus::Returned && again.EAX == first.EAX);
             bjit::guest::CallResult other{};
             std::thread([&]
             {
-                other = recompiler.Call(TitleImage::TextAddress + 1, {});
+                other = machine.Call(TitleImage::TextAddress + 1, {});
             }).join();
             BKRNL_CHECK(other.Status == bjit::guest::CallStatus::Returned && other.EAX >= 0x80000000 && other.EAX != first.EAX);
         });
 
-        // Assembled from titles/Exceptions.s: raises an exception through two handlers, the
-        // outer of which unwinds the inner and resumes past both.
         // clang-format off
-        constexpr std::uint8_t s_ExceptionsCode[] = {
+        /// The code of a title assembled from titles/Exceptions.s: it raises an exception
+        /// through two handlers, the outer of which unwinds the inner and resumes past both.
+        constexpr std::uint8_t ExceptionsCode[] = {
                 0x68, 0x7F, 0x10, 0x01, 0x00, 0x64, 0xFF, 0x35, 0x00, 0x00, 0x00, 0x00,
                 0x64, 0x89, 0x25, 0x00, 0x00, 0x00, 0x00, 0x68, 0x62, 0x10, 0x01, 0x00,
                 0x64, 0xFF, 0x35, 0x00, 0x00, 0x00, 0x00, 0x64, 0x89, 0x25, 0x00, 0x00,
@@ -154,24 +168,26 @@ namespace bkrnl::tests
         };
         // clang-format on
 
-        const TestCase s_Exceptions("An exception reaches its handler, which unwinds the frames above it", []
+        /// Runs the Exceptions.s title: the inner handler sees the unwind, the outer one the
+        /// exception, and the handler chain ends empty.
+        const TestCase Exceptions("An exception reaches its handler, which unwinds the frames above it", []
         {
-            bjit::guest::Machine recompiler;
-            BKRNL_CHECK(recompiler.LoadXBE(bjit::xbe::File::Parse(TitleImage::build(s_ExceptionsCode, { 302, 312, 258 })).value()));
-            const auto stop = run(recompiler);
+            bjit::guest::Machine machine;
+            BKRNL_CHECK(machine.LoadXBE(bjit::xbe::File::Parse(TitleImage::Build(ExceptionsCode, { 302, 312, 258 })).value()));
+            const auto stop = Run(machine);
             BKRNL_CHECK(stop && stop->Reason == bjit::guest::StopReason::ThreadExit);
             // The inner handler saw the unwind, the outer one the exception, and the chain
             // ended empty.
-            BKRNL_CHECK(marker(0) == 3);
-            BKRNL_CHECK(marker(1) == 0xE0001234);
-            BKRNL_CHECK(marker(2) == 0xFFFFFFFF);
-            BKRNL_CHECK(marker(3) == 0);
+            BKRNL_CHECK(Marker(0) == 3);
+            BKRNL_CHECK(Marker(1) == 0xE0001234);
+            BKRNL_CHECK(Marker(2) == 0xFFFFFFFF);
+            BKRNL_CHECK(Marker(3) == 0);
         });
 
-        // Assembled from titles/Files.s: creates a file on partition 1, writes four bytes,
-        // then opens it again under another case and reads them back.
         // clang-format off
-        constexpr std::uint8_t s_FilesCode[] = {
+        /// The code of a title assembled from titles/Files.s: it creates a file on partition
+        /// 1, writes four bytes, then opens it again under another case and reads them back.
+        constexpr std::uint8_t FilesCode[] = {
                 0x6A, 0x60, 0x6A, 0x05, 0x6A, 0x00, 0x68, 0x80, 0x00, 0x00, 0x00, 0x6A,
                 0x00, 0x68, 0x68, 0x20, 0x01, 0x00, 0x68, 0x40, 0x20, 0x01, 0x00, 0x68,
                 0x00, 0x00, 0x10, 0xC0, 0x68, 0x60, 0x20, 0x01, 0x00, 0xFF, 0x15, 0x00,
@@ -192,7 +208,15 @@ namespace bkrnl::tests
         };
         // clang-format on
 
-        void putName(std::array<std::byte, 0x100>& data, std::size_t attributes, std::size_t string, std::size_t text, std::string_view name)
+        /// Lays out an OBJECT_ATTRIBUTES that names a file, with its ANSI_STRING and text, in a
+        /// title's .data.
+        ///
+        /// @param data The .data, laid out from TitleImage::DataAddress.
+        /// @param attributes Where in it the OBJECT_ATTRIBUTES goes.
+        /// @param string Where its ANSI_STRING goes.
+        /// @param text Where the name's characters go.
+        /// @param name The name.
+        void PutName(std::array<std::byte, 0x100>& data, std::size_t attributes, std::size_t string, std::size_t text, std::string_view name)
         {
             const auto put32 = [&](std::size_t offset, std::uint32_t value)
             {
@@ -207,9 +231,12 @@ namespace bkrnl::tests
             std::memcpy(data.data() + text, name.data(), name.size());
         }
 
-        // Runs the title that writes Partition1\Slot.BIN and reads it back, on a hard disk
-        // whose partition is in folder, made first where it is not Partition1.
-        void writeAndReadBack(std::string_view folder)
+        /// Runs the Files.s title, which writes Partition1\\Slot.BIN and reads it back, and
+        /// checks the file and what the title read.
+        ///
+        /// @param folder The folder the partition is in, under a new storage root; made first
+        ///        where it is not Partition1, which the kernel makes as the title writes.
+        void WriteAndReadBack(std::string_view folder)
         {
             const std::filesystem::path storage = std::filesystem::temp_directory_path() / "bkrnl-tests-storage";
             std::filesystem::remove_all(storage);
@@ -218,29 +245,29 @@ namespace bkrnl::tests
                 std::filesystem::create_directories(storage / folder);
             }
             std::array<std::byte, 0x100> data{};
-            putName(data, 0x40, 0x80, 0x90, "\\Device\\Harddisk0\\Partition1\\Slot.BIN");
-            putName(data, 0x50, 0x88, 0xC0, "\\device\\harddisk0\\partition1\\slot.bin");
+            PutName(data, 0x40, 0x80, 0x90, "\\Device\\Harddisk0\\Partition1\\Slot.BIN");
+            PutName(data, 0x50, 0x88, 0xC0, "\\device\\harddisk0\\partition1\\slot.bin");
             std::memcpy(data.data() + 0x70, "XBOX", 4);
-            bjit::guest::Machine recompiler;
-            BKRNL_CHECK(recompiler.LoadXBE(bjit::xbe::File::Parse(TitleImage::build(s_FilesCode, { 190, 236, 219, 187, 258 }, data)).value()));
+            bjit::guest::Machine machine;
+            BKRNL_CHECK(machine.LoadXBE(bjit::xbe::File::Parse(TitleImage::Build(FilesCode, { 190, 236, 219, 187, 258 }, data)).value()));
             // Where the read lands in memory whose writes are tracked, the kernel reports it.
             // The image's own memory is not reserved through bJIT, so it is not tracked.
-            const bjit::guest::Address markerPage = s_Markers & ~0xFFFu;
-            const bool tracked = recompiler.TrackWrites(markerPage, 0x1000).has_value();
-            const auto stop = run(recompiler, KernelOptions{ .DiscRoot = {}, .StorageRoot = storage, .Log = {}, .Widescreen = true });
+            const bjit::guest::Address markerPage = Markers & ~0xFFFu;
+            const bool tracked = machine.TrackWrites(markerPage, 0x1000).has_value();
+            const auto stop = Run(machine, KernelOptions{ .DiscRoot = {}, .StorageRoot = storage, .Log = {}, .Widescreen = true });
             BKRNL_CHECK(stop && stop->Reason == bjit::guest::StopReason::ThreadExit);
             if (tracked)
             {
                 std::vector<bjit::guest::AddressRange> written;
-                BKRNL_CHECK(recompiler.TakeWrites(markerPage, 0x1000, written));
+                BKRNL_CHECK(machine.TakeWrites(markerPage, 0x1000, written));
                 BKRNL_CHECK(!written.empty());
             }
-            BKRNL_CHECK(marker(0) == 0);
-            BKRNL_CHECK(marker(1) == 0);
-            BKRNL_CHECK(marker(2) == 0);
-            BKRNL_CHECK(marker(3) == 0);
-            BKRNL_CHECK(std::memcmp(bjit::guest::ToPointer<const void>(s_Markers + 0x10), "XBOX", 4) == 0);
-            BKRNL_CHECK(marker(6) == 4);
+            BKRNL_CHECK(Marker(0) == 0);
+            BKRNL_CHECK(Marker(1) == 0);
+            BKRNL_CHECK(Marker(2) == 0);
+            BKRNL_CHECK(Marker(3) == 0);
+            BKRNL_CHECK(std::memcmp(bjit::guest::ToPointer<const void>(Markers + 0x10), "XBOX", 4) == 0);
+            BKRNL_CHECK(Marker(6) == 4);
             {
                 // Closed before the storage goes: Windows deletes no file that is open.
                 std::ifstream written(storage / folder / "Slot.BIN", std::ios::binary);
@@ -251,14 +278,16 @@ namespace bkrnl::tests
             std::filesystem::remove_all(storage);
         }
 
-        const TestCase s_Files("A title writes a file on a partition and reads it back under any case", []
+        /// Runs the Files.s title on a partition in its own folder.
+        const TestCase Files("A title writes a file on a partition and reads it back under any case", []
         {
-            writeAndReadBack("Partition1");
+            WriteAndReadBack("Partition1");
         });
 
-        const TestCase s_LetteredFiles("A partition without its folder uses the one named for its drive letter", []
+        /// Runs the Files.s title on a partition in the folder of its drive letter, E.
+        const TestCase LetteredFiles("A partition without its folder uses the one named for its drive letter", []
         {
-            writeAndReadBack("E");
+            WriteAndReadBack("E");
         });
     }
 }

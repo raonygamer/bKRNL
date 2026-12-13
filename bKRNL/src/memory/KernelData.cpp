@@ -8,48 +8,49 @@ namespace bkrnl
 {
     namespace
     {
-        // The first page stays unused: it holds the values unbound kernel thunks point at.
-        constexpr std::uint32_t s_FirstOffset = space::PageSize;
+        /// The offset of the first byte Allocate hands out. The first page stays unused: it
+        /// holds the values unbound kernel thunks point at.
+        constexpr std::uint32_t FirstOffset = space::PageSize;
     }
 
     KernelData::~KernelData()
     {
-        if (m_Reserved)
+        if (reserved)
         {
-            static_cast<void>(m_Recompiler.ReleaseMemory(space::PhysicalBase));
+            static_cast<void>(machine.ReleaseMemory(space::PhysicalBase));
         }
     }
 
-    bjit::Result<void> KernelData::reserve()
+    bjit::Result<void> KernelData::Reserve()
     {
-        auto reserved = m_Recompiler.ReserveMirroredMemoryAt(space::PhysicalBase, space::WriteCombinedBase, space::KernelDataSize);
-        m_Mirrored = reserved.has_value();
-        if (!reserved)
+        auto reservation = machine.ReserveMirroredMemoryAt(space::PhysicalBase, space::WriteCombinedBase, space::KernelDataSize);
+        mirrored = reservation.has_value();
+        if (!reservation)
         {
-            reserved = m_Recompiler.ReserveMemoryAt(space::PhysicalBase, space::KernelDataSize);
+            reservation = machine.ReserveMemoryAt(space::PhysicalBase, space::KernelDataSize);
         }
-        if (!reserved)
+        if (!reservation)
         {
-            return std::unexpected(std::move(reserved.error()));
+            return std::unexpected(std::move(reservation.error()));
         }
-        m_Reserved = true;
-        if (auto committed = m_Recompiler.CommitMemory(space::PhysicalBase + s_FirstOffset, space::KernelDataSize - s_FirstOffset); !committed)
+        reserved = true;
+        if (auto committed = machine.CommitMemory(space::PhysicalBase + FirstOffset, space::KernelDataSize - FirstOffset); !committed)
         {
             return committed;
         }
-        m_Next = space::PhysicalBase + s_FirstOffset;
+        next = space::PhysicalBase + FirstOffset;
         return {};
     }
 
-    bjit::guest::Address KernelData::allocate(std::uint32_t size, std::uint32_t alignment)
+    bjit::guest::Address KernelData::Allocate(std::uint32_t size, std::uint32_t alignment)
     {
-        std::scoped_lock lock(m_Mutex);
-        const auto address = static_cast<bjit::guest::Address>(space::alignUp(m_Next, alignment));
+        std::scoped_lock lock(mutex);
+        const auto address = static_cast<bjit::guest::Address>(space::AlignUp(next, alignment));
         if (std::uint64_t(address) + size > space::PhysicalBase + space::KernelDataSize)
         {
             throw std::bad_alloc();
         }
-        m_Next = address + size;
+        next = address + size;
         return address;
     }
 }

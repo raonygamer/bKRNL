@@ -6,52 +6,52 @@
 
 namespace bkrnl
 {
-    IOQueue::IOQueue(unsigned workers)
+    IOQueue::IOQueue(unsigned workerCount)
     {
-        m_Workers.reserve(workers);
-        for (unsigned i = 0; i < workers; i++)
+        workers.reserve(workerCount);
+        for (unsigned i = 0; i < workerCount; i++)
         {
-            m_Workers.emplace_back([this, i](std::stop_token stop)
+            workers.emplace_back([this, i](std::stop_token stop)
             {
-                host::nameThisThread(std::format("Kernel IO {}", i + 1));
-                run(stop);
+                host::NameThisThread(std::format("Kernel IO {}", i + 1));
+                Run(stop);
             });
         }
     }
 
     IOQueue::~IOQueue()
     {
-        for (std::jthread& worker : m_Workers)
+        for (std::jthread& worker : workers)
         {
             worker.request_stop();
         }
-        m_Workers.clear();
+        workers.clear();
     }
 
-    void IOQueue::submit(Request request)
+    void IOQueue::Submit(Request request)
     {
         {
-            std::scoped_lock lock(m_Mutex);
-            m_Requests.push_back(std::move(request));
+            std::scoped_lock lock(mutex);
+            requests.push_back(std::move(request));
         }
-        m_Queued.notify_one();
+        queued.notify_one();
     }
 
-    void IOQueue::run(std::stop_token stop)
+    void IOQueue::Run(std::stop_token stop)
     {
-        std::unique_lock lock(m_Mutex);
+        std::unique_lock lock(mutex);
         for (;;)
         {
-            m_Queued.wait(lock, stop, [this]
+            queued.wait(lock, stop, [this]
             {
-                return !m_Requests.empty();
+                return !requests.empty();
             });
-            if (m_Requests.empty())
+            if (requests.empty())
             {
                 return;
             }
-            Request request = std::move(m_Requests.front());
-            m_Requests.pop_front();
+            Request request = std::move(requests.front());
+            requests.pop_front();
             lock.unlock();
             request();
             lock.lock();

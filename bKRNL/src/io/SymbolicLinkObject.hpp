@@ -7,32 +7,40 @@
 
 namespace bkrnl
 {
-    // An open symbolic link, as NtOpenSymbolicLinkObject returns it: its target at the time
-    // it was opened. Its body is a small block from pool, which pointer references address.
+    /// An open symbolic link, as NtOpenSymbolicLinkObject returns it: its target at the time
+    /// it was opened. Its body is a small block from pool, which pointer references address.
     class SymbolicLinkObject final : public KernelObject
     {
     public:
+        /// The bytes of its body in pool.
         static constexpr std::uint32_t BodySize = 0x10;
 
-        SymbolicLinkObject(Pool& pool, bjit::guest::Address body, std::string target) noexcept :
-            KernelObject(ObjectType::SymbolicLink, body),
-            m_Pool(pool),
-            m_Target(std::move(target))
+        /// Makes the object over a body allocated from pool, which it frees when destroyed.
+        ///
+        /// @param kernelPool The pool the body came from.
+        /// @param bodyAddress The body's guest address, BodySize bytes.
+        /// @param linkTarget The link's target.
+        SymbolicLinkObject(Pool& kernelPool, bjit::guest::Address bodyAddress, std::string linkTarget) noexcept :
+            KernelObject(ObjectType::SymbolicLink, bodyAddress),
+            pool(kernelPool),
+            target(std::move(linkTarget))
         {
         }
 
+        /// Frees the body to pool.
         ~SymbolicLinkObject() override
         {
-            m_Pool.free(body());
+            pool.Free(GetBody());
         }
 
-        const std::string& target() const noexcept
+        /// @return The link's target, as it was when the link was opened.
+        const std::string& GetTarget() const noexcept
         {
-            return m_Target;
+            return target;
         }
 
     private:
-        Pool& m_Pool;
-        std::string m_Target;
+        Pool& pool;         ///< The pool the body came from.
+        std::string target; ///< The link's target.
     };
 }

@@ -15,7 +15,11 @@ namespace bkrnl::host
 {
     namespace
     {
-        FileError errorOf(DWORD error) noexcept
+        /// Maps a Win32 error code to the FileError it means.
+        ///
+        /// @param error The Win32 error code.
+        /// @return The FileError, Other for an error with no counterpart.
+        FileError ErrorOf(DWORD error) noexcept
         {
             switch (error)
             {
@@ -44,33 +48,46 @@ namespace bkrnl::host
             }
         }
 
-        std::unexpected<FileError> lastError() noexcept
+        /// @return The failure GetLastError reports, ready to return as a FileResult.
+        std::unexpected<FileError> LastFailure() noexcept
         {
-            return std::unexpected(errorOf(GetLastError()));
+            return std::unexpected(ErrorOf(GetLastError()));
         }
 
-        HANDLE handleOf(std::intptr_t handle) noexcept
+        /// Unwraps a File's native handle on Windows.
+        ///
+        /// @param handle The File's native handle.
+        /// @return The HANDLE it holds.
+        HANDLE HandleOf(std::intptr_t handle) noexcept
         {
             return reinterpret_cast<HANDLE>(handle);
         }
 
-        // Windows counts file times as the kernel does, in 100 ns units since 1601.
-        std::int64_t timeOf(const FILETIME& time) noexcept
+        /// Converts a Windows file time to the kernel's, which counts the same way, in 100 ns
+        /// units since 1601.
+        ///
+        /// @param time The Windows file time.
+        /// @return The same time as one number.
+        std::int64_t TimeOf(const FILETIME& time) noexcept
         {
             return static_cast<std::int64_t>(std::uint64_t{ time.dwHighDateTime } << 32 | time.dwLowDateTime);
         }
 
-        // Every sharing mode, so that the title can rename and delete open files, as an
-        // Xbox file system lets it.
-        constexpr DWORD s_Sharing = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+        /// Every sharing mode, so that the title can rename and delete open files, as an
+        /// Xbox file system lets it.
+        constexpr DWORD Sharing = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
 
-        FileResult<FileStatus> statusOfHandle(HANDLE handle)
+        /// Reads what Windows reports about an open file or directory.
+        ///
+        /// @param handle The open handle.
+        /// @return Its status, or the host's error.
+        FileResult<FileStatus> StatusOfHandle(HANDLE handle)
         {
             FILE_BASIC_INFO basic;
             FILE_STANDARD_INFO standard;
             if (!GetFileInformationByHandleEx(handle, FileBasicInfo, &basic, sizeof(basic)) || !GetFileInformationByHandleEx(handle, FileStandardInfo, &standard, sizeof(standard)))
             {
-                return lastError();
+                return LastFailure();
             }
             return FileStatus{
                 .Directory = standard.Directory != FALSE,
@@ -83,9 +100,12 @@ namespace bkrnl::host
             };
         }
 
-        // A request at offset, which leaves the handle's own position alone, so that
-        // requests at different offsets do not disturb each other.
-        OVERLAPPED at(std::uint64_t offset) noexcept
+        /// Makes a request at an offset, which leaves the handle's own position alone, so
+        /// that requests at different offsets do not disturb each other.
+        ///
+        /// @param offset Where in the file the request starts.
+        /// @return The OVERLAPPED to pass to ReadFile or WriteFile.
+        OVERLAPPED At(std::uint64_t offset) noexcept
         {
             OVERLAPPED overlapped{};
             overlapped.Offset = static_cast<DWORD>(offset);
@@ -93,11 +113,13 @@ namespace bkrnl::host
             return overlapped;
         }
 
-        constexpr std::size_t s_MaxTransfer = std::numeric_limits<DWORD>::max();
-        const std::intptr_t s_NoHandle = reinterpret_cast<std::intptr_t>(INVALID_HANDLE_VALUE);
+        /// The most bytes one ReadFile or WriteFile call takes; larger requests are split.
+        constexpr std::size_t MaxTransfer = std::numeric_limits<DWORD>::max();
+        /// The native handle of a File that holds none, once moved from.
+        const std::intptr_t NoHandle = reinterpret_cast<std::intptr_t>(INVALID_HANDLE_VALUE);
     }
 
-    FileResult<File> File::open(const std::filesystem::path& path, OpenMode mode, bool write, bool truncate)
+    FileResult<File> File::Open(const std::filesystem::path& path, OpenMode mode, bool write, bool truncate)
     {
         DWORD disposition = OPEN_EXISTING;
         switch (mode)
@@ -113,7 +135,7 @@ namespace bkrnl::host
             break;
         }
         const DWORD access = GENERIC_READ | (write || truncate ? GENERIC_WRITE : 0);
-        const HANDLE handle = CreateFileW(path.c_str(), access, s_Sharing, nullptr, disposition, FILE_ATTRIBUTE_NORMAL, nullptr);
+        const HANDLE handle = CreateFileW(path.c_str(), access, Sharing, nullptr, disposition, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (handle == INVALID_HANDLE_VALUE)
         {
             const DWORD error = GetLastError();
@@ -123,13 +145,13 @@ namespace bkrnl::host
             {
                 return std::unexpected(FileError::IsDirectory);
             }
-            return std::unexpected(errorOf(error));
+            return std::unexpected(ErrorOf(error));
         }
         return File(reinterpret_cast<std::intptr_t>(handle));
     }
 
     File::File(File&& other) noexcept :
-        m_Handle(std::exchange(other.m_Handle, s_NoHandle))
+        handle(std::exchange(other.handle, NoHandle))
     {
     }
 
@@ -137,39 +159,39 @@ namespace bkrnl::host
     {
         if (this != &other)
         {
-            if (m_Handle != s_NoHandle)
+            if (handle != NoHandle)
             {
-                CloseHandle(handleOf(m_Handle));
+                CloseHandle(HandleOf(handle));
             }
-            m_Handle = std::exchange(other.m_Handle, s_NoHandle);
+            handle = std::exchange(other.handle, NoHandle);
         }
         return *this;
     }
 
     File::~File()
     {
-        if (m_Handle != s_NoHandle)
+        if (handle != NoHandle)
         {
-            CloseHandle(handleOf(m_Handle));
+            CloseHandle(HandleOf(handle));
         }
     }
 
-    FileResult<std::size_t> File::read(std::uint64_t offset, std::span<std::byte> buffer) const
+    FileResult<std::size_t> File::Read(std::uint64_t offset, std::span<std::byte> buffer) const
     {
         std::size_t done = 0;
         while (done < buffer.size())
         {
-            OVERLAPPED overlapped = at(offset + done);
+            OVERLAPPED overlapped = At(offset + done);
             DWORD count = 0;
-            const std::span<std::byte> rest = buffer.subspan(done, std::min(buffer.size() - done, s_MaxTransfer));
-            if (!ReadFile(handleOf(m_Handle), rest.data(), static_cast<DWORD>(rest.size()), &count, &overlapped))
+            const std::span<std::byte> rest = buffer.subspan(done, std::min(buffer.size() - done, MaxTransfer));
+            if (!ReadFile(HandleOf(handle), rest.data(), static_cast<DWORD>(rest.size()), &count, &overlapped))
             {
                 const DWORD error = GetLastError();
                 if (error == ERROR_HANDLE_EOF)
                 {
                     break;
                 }
-                return std::unexpected(errorOf(error));
+                return std::unexpected(ErrorOf(error));
             }
             if (count == 0)
             {
@@ -180,67 +202,67 @@ namespace bkrnl::host
         return done;
     }
 
-    FileResult<std::size_t> File::write(std::uint64_t offset, std::span<const std::byte> data) const
+    FileResult<std::size_t> File::Write(std::uint64_t offset, std::span<const std::byte> data) const
     {
         std::size_t done = 0;
         while (done < data.size())
         {
-            OVERLAPPED overlapped = at(offset + done);
+            OVERLAPPED overlapped = At(offset + done);
             DWORD count = 0;
-            if (!WriteFile(handleOf(m_Handle), data.data() + done, static_cast<DWORD>(std::min(data.size() - done, s_MaxTransfer)), &count, &overlapped))
+            if (!WriteFile(HandleOf(handle), data.data() + done, static_cast<DWORD>(std::min(data.size() - done, MaxTransfer)), &count, &overlapped))
             {
-                return lastError();
+                return LastFailure();
             }
             done += count;
         }
         return done;
     }
 
-    FileResult<FileStatus> File::status() const
+    FileResult<FileStatus> File::GetStatus() const
     {
-        return statusOfHandle(handleOf(m_Handle));
+        return StatusOfHandle(HandleOf(handle));
     }
 
-    FileResult<void> File::resize(std::uint64_t size) const
+    FileResult<void> File::Resize(std::uint64_t size) const
     {
         FILE_END_OF_FILE_INFO end{};
         end.EndOfFile.QuadPart = static_cast<LONGLONG>(size);
-        if (!SetFileInformationByHandle(handleOf(m_Handle), FileEndOfFileInfo, &end, sizeof(end)))
+        if (!SetFileInformationByHandle(HandleOf(handle), FileEndOfFileInfo, &end, sizeof(end)))
         {
-            return lastError();
+            return LastFailure();
         }
         return {};
     }
 
-    FileResult<void> File::flush() const
+    FileResult<void> File::Flush() const
     {
-        if (!FlushFileBuffers(handleOf(m_Handle)))
+        if (!FlushFileBuffers(HandleOf(handle)))
         {
-            return lastError();
+            return LastFailure();
         }
         return {};
     }
 
-    FileResult<FileStatus> statusOf(const std::filesystem::path& path)
+    FileResult<FileStatus> StatusOf(const std::filesystem::path& path)
     {
         // Attributes only, for directories too, which backup semantics let it open.
-        const HANDLE handle = CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES, s_Sharing, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+        const HANDLE handle = CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES, Sharing, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
         if (handle == INVALID_HANDLE_VALUE)
         {
-            return lastError();
+            return LastFailure();
         }
-        auto status = statusOfHandle(handle);
+        auto status = StatusOfHandle(handle);
         CloseHandle(handle);
         return status;
     }
 
-    FileResult<std::vector<DirectoryEntry>> listDirectory(const std::filesystem::path& path)
+    FileResult<std::vector<DirectoryEntry>> ListDirectory(const std::filesystem::path& path)
     {
         WIN32_FIND_DATAW found;
         const HANDLE search = FindFirstFileExW((path / L"*").c_str(), FindExInfoBasic, &found, FindExSearchNameMatch, nullptr, FIND_FIRST_EX_LARGE_FETCH);
         if (search == INVALID_HANDLE_VALUE)
         {
-            return lastError();
+            return LastFailure();
         }
         std::vector<DirectoryEntry> entries;
         do
@@ -260,10 +282,10 @@ namespace bkrnl::host
                     .ReadOnly = (found.dwFileAttributes & FILE_ATTRIBUTE_READONLY) != 0,
                     .Size = size,
                     .AllocationSize = size,
-                    .LastAccessTime = timeOf(found.ftLastAccessTime),
-                    .LastWriteTime = timeOf(found.ftLastWriteTime),
+                    .LastAccessTime = TimeOf(found.ftLastAccessTime),
+                    .LastWriteTime = TimeOf(found.ftLastWriteTime),
                     // A search does not report the change time.
-                    .ChangeTime = timeOf(found.ftLastWriteTime),
+                    .ChangeTime = TimeOf(found.ftLastWriteTime),
                 },
             });
         }
@@ -272,58 +294,58 @@ namespace bkrnl::host
         FindClose(search);
         if (error != ERROR_NO_MORE_FILES)
         {
-            return std::unexpected(errorOf(error));
+            return std::unexpected(ErrorOf(error));
         }
         return entries;
     }
 
-    FileResult<void> createDirectory(const std::filesystem::path& path)
+    FileResult<void> MakeDirectory(const std::filesystem::path& path)
     {
         if (!CreateDirectoryW(path.c_str(), nullptr))
         {
-            return lastError();
+            return LastFailure();
         }
         return {};
     }
 
-    FileResult<void> remove(const std::filesystem::path& path)
+    FileResult<void> Remove(const std::filesystem::path& path)
     {
         const DWORD attributes = GetFileAttributesW(path.c_str());
         if (attributes == INVALID_FILE_ATTRIBUTES)
         {
-            return lastError();
+            return LastFailure();
         }
         const BOOL removed = (attributes & FILE_ATTRIBUTE_DIRECTORY) ? RemoveDirectoryW(path.c_str()) : DeleteFileW(path.c_str());
         if (!removed)
         {
-            return lastError();
+            return LastFailure();
         }
         return {};
     }
 
-    FileResult<void> rename(const std::filesystem::path& from, const std::filesystem::path& to, bool replace)
+    FileResult<void> Rename(const std::filesystem::path& from, const std::filesystem::path& to, bool replace)
     {
         if (!MoveFileExW(from.c_str(), to.c_str(), replace ? MOVEFILE_REPLACE_EXISTING : 0))
         {
-            return lastError();
+            return LastFailure();
         }
         return {};
     }
 
-    FileResult<VolumeSpace> volumeSpace(const std::filesystem::path& path)
+    FileResult<VolumeSpace> GetVolumeSpace(const std::filesystem::path& path)
     {
         ULARGE_INTEGER available;
         ULARGE_INTEGER capacity;
         if (!GetDiskFreeSpaceExW(path.c_str(), &available, &capacity, nullptr))
         {
-            return lastError();
+            return LastFailure();
         }
         return VolumeSpace{ capacity.QuadPart, available.QuadPart };
     }
 
-    // Windows file systems match names without regard to case already.
-    std::filesystem::path resolve(const std::filesystem::path& root, std::string_view relative)
+    std::filesystem::path Resolve(const std::filesystem::path& root, std::string_view relative)
     {
+        // Windows file systems match names without regard to case already.
         std::filesystem::path path = root;
         for (std::size_t start = 0; start < relative.size();)
         {

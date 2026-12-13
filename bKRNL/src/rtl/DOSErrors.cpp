@@ -8,8 +8,9 @@ namespace bkrnl
 {
     namespace
     {
-        // Sorted by status, for binary search.
-        constexpr auto s_Errors = std::to_array<std::pair<std::uint32_t, std::uint32_t>>({
+        /// The Win32 error for each NTSTATUS the kernel maps, sorted by status for binary
+        /// search.
+        constexpr auto Errors = std::to_array<std::pair<std::uint32_t, std::uint32_t>>({
             { 0x00000000, 0 },    // STATUS_SUCCESS
             { 0x00000102, 1460 }, // STATUS_TIMEOUT: ERROR_TIMEOUT
             { 0x00000103, 997 },  // STATUS_PENDING: ERROR_IO_PENDING
@@ -58,16 +59,16 @@ namespace bkrnl
             { 0xC0000121, 5 },    // STATUS_CANNOT_DELETE: ERROR_ACCESS_DENIED
         });
 
-        static_assert(std::ranges::is_sorted(s_Errors, {}, &std::pair<std::uint32_t, std::uint32_t>::first));
+        static_assert(std::ranges::is_sorted(Errors, {}, &std::pair<std::uint32_t, std::uint32_t>::first));
 
-        // ERROR_MR_MID_NOT_FOUND, which NT reports for statuses it has no error for.
-        constexpr std::uint32_t s_NoMapping = 317;
+        /// ERROR_MR_MID_NOT_FOUND, which NT reports for statuses it has no error for.
+        constexpr std::uint32_t NoMapping = 317;
     }
 
-    std::uint32_t dosErrorOf(std::uint32_t status) noexcept
+    std::uint32_t DOSErrorOf(std::uint32_t status) noexcept
     {
-        const auto it = std::ranges::lower_bound(s_Errors, status, {}, &std::pair<std::uint32_t, std::uint32_t>::first);
-        if (it != s_Errors.end() && it->first == status)
+        const auto it = std::ranges::lower_bound(Errors, status, {}, &std::pair<std::uint32_t, std::uint32_t>::first);
+        if (it != Errors.end() && it->first == status)
         {
             return it->second;
         }
@@ -76,6 +77,6 @@ namespace bkrnl
         {
             return status & 0xFFFF;
         }
-        return s_NoMapping;
+        return NoMapping;
     }
 }

@@ -4,21 +4,24 @@ Use C++23 for bKRNL.
 
 | Construct | Convention | Example |
 | --- | --- | --- |
-| Namespace | Lowercase letters, no separators within a name | `bkrnl` |
-| Class, struct, enum | PascalCase | `Kernel`, `HandleTable` |
-| Freestanding function with a plain, unqualified name declared directly in the global namespace | PascalCase | `::CreateKernel` |
-| Free function in a named or anonymous namespace, including helpers with internal linkage | camelCase | `bkrnl::exportName`, `roundUp` |
-| Member function, including static member functions | camelCase | `bindExports`, `uniqueID` |
-| Public data member, including static members and function-pointer fields | PascalCase | `StackSize`, `Handles` |
-| Non-public instance data | `m_` followed by PascalCase | `m_State` |
-| Non-public static members and internal variables with static storage | `s_` followed by PascalCase | `s_ExportNames` |
-| `constexpr` variable, at any scope: namespace, class, function or template | PascalCase, without `s_` | `PageSize`, `MaxHandles` |
+| Namespace | Lowercase letters, no separators within a name | `bkrnl`, `bkrnl::xdvdfs` |
+| Class, struct, enum, type alias | PascalCase | `Kernel`, `HandleTable` |
+| Function of any kind: free, member or static | PascalCase | `ExportTable::Bind`, `Kernel::Attach` |
+| Public data member, including function-pointer fields | PascalCase | `StackSize`, `Handles` |
+| Private or protected data member | camelCase, without a prefix | `kernelData` |
+| Static member, constant or variable with static storage, public or not | PascalCase, without a prefix | `ExportNames` |
+| `constexpr` variable, at any scope: namespace, class, function or template | PascalCase | `PageSize`, `Dispatcher::MaximumWaitObjects` |
+| Enumerator | PascalCase | `LogCategory::Threads` |
+| Local variable and parameter | camelCase | `entryPoint` |
+| Macro | `BKRNL_` followed by uppercase words joined by underscores | `BKRNL_API` |
 
 A `constexpr` variable is named in PascalCase wherever it is declared, as a value fixed at compile time, rather than by the rules for its scope.
 
-Reserve PascalCase function names for plain freestanding functions in the global namespace. Determine scope at the declaration, even when a call site uses an unqualified name. Constructors, destructors, operators and externally mandated entry point spellings such as `main` retain their language or ABI names.
+Name an accessor for what it does: `Get` followed by what it returns, `Set` followed by what it changes, and `Is`, `Has` or `Can` for a question whose answer is true or false, as `GetPool`, `SetSpeakers`, `IsMirrored` and `IsWriteCombinedMapped`. Constructors, destructors, operators and externally mandated spellings such as `main` keep their language or ABI names.
 
-Keep acronyms fully uppercase wherever they appear in identifiers and filenames. Examples include API, ABI, TLS, KPCR, ETHREAD, XBE and ID. The project is spelled bKRNL. Namespace names and the `<bkrnl/...>` include directory stay lowercase, and macros use the `BKRNL_` prefix. Xbox kernel structures keep their published names, such as `KTHREAD` and `NtTib`. Preserve externally specified spellings in third-party interfaces, serialized keys and generated code.
+Private members and locals share camelCase, so a local or parameter must never take the name of a member it would hide. bKRNL builds with `-Werror=shadow`, which refuses such code: name the parameter for its role instead, as `machine` for the `bjit::guest::Machine` a class keeps as `recompiler`.
+
+Keep acronyms fully uppercase wherever they appear in identifiers and filenames. Examples include API, ABI, TLS, KPCR, ETHREAD, XBE and ID. A camelCase name that starts with one writes it all lowercase, as `dpcQueue`. The project is spelled bKRNL. Namespace names and the `<bkrnl/...>` include directory stay lowercase, and macros use the `BKRNL_` prefix. Xbox kernel structures keep their published names, such as `KTHREAD` and `NtTib`. Preserve externally specified spellings in third-party interfaces, serialized keys and generated code.
 
 ## JSON
 
@@ -40,11 +43,32 @@ Code written once for each architecture or platform goes in a subfolder named fo
 
 Publish library headers under `<bkrnl/*.hpp>`, for example `<bkrnl/Kernel.hpp>`. Decorate exported symbols with `BKRNL_API`.
 
+## Documentation comments
+
+Document code with Doxygen comments. Every namespace, class, struct, enum and its values, function, type alias, constant and data member declared in a header has one, public or internal; so do declarations in a source file that other code in it relies on, such as an anonymous namespace's helpers. Plain `//` comments are for implementation notes inside function bodies, and for nothing that documents a declaration.
+
+- Write them as `///` line comments directly above the declaration. A data member or enum value may take a trailing `///<` on its own line instead, where the comment is short.
+- The first sentence is the summary: what the thing is or does, ending with a period. It is used as the brief description, so do not write `@brief`. Further paragraphs follow after a `///` line of their own.
+- Name every parameter with `@param name` and what it is, every template parameter with `@tparam`, and the result with `@return`, unless the function returns nothing. Say which values make it fail and how, with `@return` or a paragraph of its own.
+- Use `@note` for what a caller must not miss, such as threading or lifetime requirements, `@see` to point at related declarations, and `@p name` to refer to a parameter in running text.
+- Record each assumption about BLACK the code relies on, with its evidence, in the comment of the declaration that relies on it, under `@note`.
+- Describe behaviour and contracts: what it does, what it needs, what it guarantees and why. Do not restate the declaration's name or type, and do not narrate the code line by line.
+
+```cpp
+/// Allocates pool memory for the title, as ExAllocatePoolWithTag does.
+///
+/// @param size The bytes wanted; rounded up to the pool's granularity.
+/// @param tag The four characters the title tags the block with.
+/// @return The block's guest address, or 0 where the pool is exhausted.
+/// @note Thread-safe: guest threads call it at once.
+bjit::guest::Address Allocate(std::uint32_t size, std::uint32_t tag);
+```
+
 ## Platforms
 
 bKRNL is one kernel. Exports, objects and their semantics are written once, in platform-independent code, on a small host backend underneath: the primitives the kernel needs from the operating system, such as waiting and signalling, clocks and files. Only the backend is per platform, and it implements each primitive natively: Linux in `libbKRNL.so`, Win32 in `bKRNL.dll`.
 
-Keep the backend in `bKRNL/src/host/`. Declare each primitive in a platform-independent header and implement it in files with a `POSIX` or `Windows` suffix, selected in CMake, as bJIT does. Keep backend interfaces at the level of primitives, not kernel exports, so that kernel logic never forks by platform. Keep `#ifdef` to small spots inside the backend. Do not emulate one platform's API on the other.
+Keep the backend in `bKRNL/src/host/`. Declare each primitive in a platform-independent header and implement it in files under `posix/` and `windows/` with the same filename. CMake selects the implementation for the host. Keep backend interfaces at the level of primitives, not kernel exports, so that kernel logic never forks by platform. Keep `#ifdef` to small spots inside the backend. Do not emulate one platform's API on the other.
 
 ## Kernel exports
 
@@ -66,7 +90,7 @@ Compile with 80% of the machine's processor cores, rounded down and at least one
 
 ## Formatting
 
-Format project C and C++ sources with clang-format 23.1.5 and the repository's [.clang-format](.clang-format). Formatting is enforced:
+Format project C and C++ sources with clang-format 23.1.5 and the repository's [.clang-format](./.clang-format). Formatting is enforced:
 
 - `bash tools/format.sh --write` formats the working tree, `--check` verifies it.
 - The [pre-commit hook](.githooks/pre-commit) rejects unformatted staged files. Enable it once per clone with `git config core.hooksPath .githooks`.
@@ -80,7 +104,7 @@ Do not chain the conditional operator (`a ? x : b ? y : z`): clang-format always
 
 ## Logs
 
-Logs are for someone reading a terminal or a log file to find what happened, not prose addressed to a reader. The documentation style of comments does not apply to them.
+Logs are for someone reading a terminal or a log file to find what happened, not prose addressed to a reader. The rules for Doxygen comments apply to declarations only.
 
 - Start with the subsystem as a lowercase tag, `vulkan:` or `[bKRNL file]`, then the event or state in as few words as carry it: `vulkan: HDR10 available`, not `vulkan: the window can show HDR10`.
 - Name things by their technical names, not by descriptions of them: `title mapped at native addresses`, not `title memory: at its own addresses`.

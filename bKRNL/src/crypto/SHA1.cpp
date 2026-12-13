@@ -6,13 +6,13 @@
 namespace bkrnl
 {
     SHA1::SHA1() noexcept :
-        m_State{ 0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0 },
-        m_Length(0),
-        m_Buffer{}
+        state{ 0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0 },
+        length(0),
+        buffer{}
     {
     }
 
-    void SHA1::compress(const std::uint8_t* block) noexcept
+    void SHA1::Compress(const std::uint8_t* block) noexcept
     {
         std::uint32_t w[80];
         for (int i = 0; i < 16; i++)
@@ -23,7 +23,7 @@ namespace bkrnl
         {
             w[i] = std::rotl(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
         }
-        std::uint32_t a = m_State[0], b = m_State[1], c = m_State[2], d = m_State[3], e = m_State[4];
+        std::uint32_t a = state[0], b = state[1], c = state[2], d = state[3], e = state[4];
         for (int i = 0; i < 80; i++)
         {
             std::uint32_t f, k;
@@ -54,67 +54,67 @@ namespace bkrnl
             b = a;
             a = t;
         }
-        m_State[0] += a;
-        m_State[1] += b;
-        m_State[2] += c;
-        m_State[3] += d;
-        m_State[4] += e;
+        state[0] += a;
+        state[1] += b;
+        state[2] += c;
+        state[3] += d;
+        state[4] += e;
     }
 
-    void SHA1::update(std::span<const std::uint8_t> data) noexcept
+    void SHA1::Update(std::span<const std::uint8_t> data) noexcept
     {
-        std::size_t buffered = m_Length % BlockSize;
-        m_Length += data.size();
+        std::size_t buffered = length % BlockSize;
+        length += data.size();
         std::size_t offset = 0;
         if (buffered != 0)
         {
             const std::size_t take = std::min(BlockSize - buffered, data.size());
-            std::memcpy(m_Buffer + buffered, data.data(), take);
+            std::memcpy(buffer + buffered, data.data(), take);
             offset = take;
             if (buffered + take < BlockSize)
             {
                 return;
             }
-            compress(m_Buffer);
+            Compress(buffer);
         }
         for (; offset + BlockSize <= data.size(); offset += BlockSize)
         {
-            compress(data.data() + offset);
+            Compress(data.data() + offset);
         }
-        std::memcpy(m_Buffer, data.data() + offset, data.size() - offset);
+        std::memcpy(buffer, data.data() + offset, data.size() - offset);
     }
 
-    SHA1::Digest SHA1::finish() noexcept
+    SHA1::Digest SHA1::Finish() noexcept
     {
-        const std::uint64_t bits = m_Length * 8;
-        static constexpr std::uint8_t padding[BlockSize] = { 0x80 };
-        const std::size_t buffered = m_Length % BlockSize;
-        update(std::span(padding, (buffered < 56 ? 56 : 120) - buffered));
-        std::uint8_t length[8];
+        const std::uint64_t bits = length * 8;
+        static constexpr std::uint8_t Padding[BlockSize] = { 0x80 };
+        const std::size_t buffered = length % BlockSize;
+        Update(std::span(Padding, (buffered < 56 ? 56 : 120) - buffered));
+        std::uint8_t encodedLength[8];
         for (int i = 0; i < 8; i++)
         {
-            length[i] = static_cast<std::uint8_t>(bits >> (56 - i * 8));
+            encodedLength[i] = static_cast<std::uint8_t>(bits >> (56 - i * 8));
         }
-        update(length);
+        Update(encodedLength);
         Digest digest;
         for (int i = 0; i < 5; i++)
         {
             for (int j = 0; j < 4; j++)
             {
-                digest[i * 4 + j] = static_cast<std::uint8_t>(m_State[i] >> (24 - j * 8));
+                digest[i * 4 + j] = static_cast<std::uint8_t>(state[i] >> (24 - j * 8));
             }
         }
         return digest;
     }
 
-    SHA1::Digest hmacSHA1(std::span<const std::uint8_t> key, std::span<const std::uint8_t> first, std::span<const std::uint8_t> second) noexcept
+    SHA1::Digest HMACSHA1(std::span<const std::uint8_t> key, std::span<const std::uint8_t> first, std::span<const std::uint8_t> second) noexcept
     {
         std::uint8_t block[SHA1::BlockSize] = {};
         if (key.size() > SHA1::BlockSize)
         {
             SHA1 hashed;
-            hashed.update(key);
-            const SHA1::Digest digest = hashed.finish();
+            hashed.Update(key);
+            const SHA1::Digest digest = hashed.Finish();
             std::memcpy(block, digest.data(), digest.size());
         }
         else
@@ -127,17 +127,17 @@ namespace bkrnl
             pad[i] = block[i] ^ 0x36;
         }
         SHA1 inner;
-        inner.update(pad);
-        inner.update(first);
-        inner.update(second);
-        const SHA1::Digest innerDigest = inner.finish();
+        inner.Update(pad);
+        inner.Update(first);
+        inner.Update(second);
+        const SHA1::Digest innerDigest = inner.Finish();
         for (std::size_t i = 0; i < SHA1::BlockSize; i++)
         {
             pad[i] = block[i] ^ 0x5C;
         }
         SHA1 outer;
-        outer.update(pad);
-        outer.update(innerDigest);
-        return outer.finish();
+        outer.Update(pad);
+        outer.Update(innerDigest);
+        return outer.Finish();
     }
 }

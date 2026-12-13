@@ -2,38 +2,38 @@
 
 namespace bkrnl
 {
-    std::uint32_t HandleTable::insert(std::shared_ptr<KernelObject> object)
+    std::uint32_t HandleTable::Insert(std::shared_ptr<KernelObject> object)
     {
-        std::scoped_lock lock(m_Mutex);
-        while (m_Next == 0 || m_Next >= 0xFFFFFFF0 || m_Objects.contains(m_Next))
+        std::scoped_lock lock(mutex);
+        while (next == 0 || next >= 0xFFFFFFF0 || objects.contains(next))
         {
-            m_Next = m_Next >= 0xFFFFFFF0 ? 4 : m_Next + 4;
+            next = next >= 0xFFFFFFF0 ? 4 : next + 4;
         }
-        const std::uint32_t handle = m_Next;
-        m_Next += 4;
-        m_Objects.emplace(handle, std::move(object));
+        const std::uint32_t handle = next;
+        next += 4;
+        objects.emplace(handle, std::move(object));
         return handle;
     }
 
-    std::shared_ptr<KernelObject> HandleTable::find(std::uint32_t handle) const
+    std::shared_ptr<KernelObject> HandleTable::Find(std::uint32_t handle) const
     {
-        std::scoped_lock lock(m_Mutex);
-        const auto it = m_Objects.find(handle);
-        return it == m_Objects.end() ? nullptr : it->second;
+        std::scoped_lock lock(mutex);
+        const auto it = objects.find(handle);
+        return it == objects.end() ? nullptr : it->second;
     }
 
-    bool HandleTable::close(std::uint32_t handle)
+    bool HandleTable::Close(std::uint32_t handle)
     {
         std::shared_ptr<KernelObject> closed;
-        std::scoped_lock lock(m_Mutex);
-        const auto it = m_Objects.find(handle);
-        if (it == m_Objects.end())
+        std::scoped_lock lock(mutex);
+        const auto it = objects.find(handle);
+        if (it == objects.end())
         {
             return false;
         }
         // Destroyed after the lock is released: a thread object releases title memory.
         closed = std::move(it->second);
-        m_Objects.erase(it);
+        objects.erase(it);
         return true;
     }
 }

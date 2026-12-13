@@ -7,44 +7,52 @@ namespace bkrnl
 {
     namespace
     {
+        /// A file open on a HostVolume: the host file itself.
         class HostVolumeFile final : public VolumeFile
         {
         public:
-            explicit HostVolumeFile(host::File file) noexcept :
-                m_File(std::move(file))
+            /// Takes over an open host file.
+            ///
+            /// @param hostFile The host file.
+            explicit HostVolumeFile(host::File hostFile) noexcept :
+                file(std::move(hostFile))
             {
             }
 
-            host::FileResult<std::size_t> read(std::uint64_t offset, std::span<std::byte> buffer) const override
+            host::FileResult<std::size_t> Read(std::uint64_t offset, std::span<std::byte> buffer) const override
             {
-                return m_File.read(offset, buffer);
+                return file.Read(offset, buffer);
             }
 
-            host::FileResult<std::size_t> write(std::uint64_t offset, std::span<const std::byte> data) const override
+            host::FileResult<std::size_t> Write(std::uint64_t offset, std::span<const std::byte> data) const override
             {
-                return m_File.write(offset, data);
+                return file.Write(offset, data);
             }
 
-            host::FileResult<host::FileStatus> status() const override
+            host::FileResult<host::FileStatus> GetStatus() const override
             {
-                return m_File.status();
+                return file.GetStatus();
             }
 
-            host::FileResult<void> resize(std::uint64_t size) const override
+            host::FileResult<void> Resize(std::uint64_t size) const override
             {
-                return m_File.resize(size);
+                return file.Resize(size);
             }
 
-            host::FileResult<void> flush() const override
+            host::FileResult<void> Flush() const override
             {
-                return m_File.flush();
+                return file.Flush();
             }
 
         private:
-            host::File m_File;
+            host::File file; ///< The host file.
         };
 
-        std::string lowered(std::string_view text)
+        /// Lower-cases ASCII letters, to key the paths a HostVolume has found.
+        ///
+        /// @param text The path.
+        /// @return It with A to Z lower-cased; other bytes unchanged.
+        std::string Lowered(std::string_view text)
         {
             std::string result(text);
             std::ranges::transform(result, result.begin(), [](unsigned char c)
@@ -55,52 +63,52 @@ namespace bkrnl
         }
     }
 
-    std::filesystem::path HostVolume::hostPath(std::string_view relative) const
+    std::filesystem::path HostVolume::HostPath(std::string_view relative) const
     {
-        if (m_Layout != Layout::ReadOnlyFolder)
+        if (layout != Layout::ReadOnlyFolder)
         {
-            std::call_once(m_RootCreated, [&]
+            std::call_once(rootCreated, [&]
             {
                 std::error_code error;
-                std::filesystem::create_directories(m_Layout == Layout::SectorFile ? m_Root.parent_path() : m_Root, error);
+                std::filesystem::create_directories(layout == Layout::SectorFile ? root.parent_path() : root, error);
             });
         }
-        if (m_Layout == Layout::SectorFile)
+        if (layout == Layout::SectorFile)
         {
-            return m_Root;
+            return root;
         }
-        const std::string key = lowered(relative);
+        const std::string key = Lowered(relative);
         {
-            std::scoped_lock lock(m_Mutex);
-            if (const auto it = m_Resolved.find(key); it != m_Resolved.end())
+            std::scoped_lock lock(mutex);
+            if (const auto it = resolved.find(key); it != resolved.end())
             {
                 return it->second;
             }
         }
-        std::filesystem::path resolved = host::resolve(m_Root, relative);
+        std::filesystem::path resolvedPath = host::Resolve(root, relative);
         // Only names that exist stay the same until the volume's names change.
-        if (host::statusOf(resolved))
+        if (host::StatusOf(resolvedPath))
         {
-            std::scoped_lock lock(m_Mutex);
-            m_Resolved.emplace(key, resolved);
+            std::scoped_lock lock(mutex);
+            resolved.emplace(key, resolvedPath);
         }
-        return resolved;
+        return resolvedPath;
     }
 
-    void HostVolume::forget() const
+    void HostVolume::Forget() const
     {
-        std::scoped_lock lock(m_Mutex);
-        m_Resolved.clear();
+        std::scoped_lock lock(mutex);
+        resolved.clear();
     }
 
-    host::FileResult<host::FileStatus> HostVolume::status(std::string_view relative) const
+    host::FileResult<host::FileStatus> HostVolume::Status(std::string_view relative) const
     {
-        return host::statusOf(hostPath(relative));
+        return host::StatusOf(HostPath(relative));
     }
 
-    host::FileResult<std::unique_ptr<VolumeFile>> HostVolume::open(std::string_view relative, host::OpenMode mode, bool write, bool truncate) const
+    host::FileResult<std::unique_ptr<VolumeFile>> HostVolume::Open(std::string_view relative, host::OpenMode mode, bool write, bool truncate) const
     {
-        auto file = host::File::open(hostPath(relative), mode, write, truncate);
+        auto file = host::File::Open(HostPath(relative), mode, write, truncate);
         if (!file)
         {
             return std::unexpected(file.error());
@@ -108,43 +116,43 @@ namespace bkrnl
         return std::make_unique<HostVolumeFile>(std::move(*file));
     }
 
-    host::FileResult<void> HostVolume::createDirectory(std::string_view relative) const
+    host::FileResult<void> HostVolume::MakeDirectory(std::string_view relative) const
     {
-        return host::createDirectory(hostPath(relative));
+        return host::MakeDirectory(HostPath(relative));
     }
 
-    host::FileResult<std::vector<host::DirectoryEntry>> HostVolume::list(std::string_view relative) const
+    host::FileResult<std::vector<host::DirectoryEntry>> HostVolume::List(std::string_view relative) const
     {
-        return host::listDirectory(hostPath(relative));
+        return host::ListDirectory(HostPath(relative));
     }
 
-    host::FileResult<void> HostVolume::remove(std::string_view relative) const
+    host::FileResult<void> HostVolume::Remove(std::string_view relative) const
     {
-        auto removed = host::remove(hostPath(relative));
-        forget();
+        auto removed = host::Remove(HostPath(relative));
+        Forget();
         return removed;
     }
 
-    host::FileResult<void> HostVolume::rename(std::string_view from, std::string_view to, bool replace) const
+    host::FileResult<void> HostVolume::Rename(std::string_view from, std::string_view to, bool replace) const
     {
-        auto renamed = host::rename(hostPath(from), hostPath(to), replace);
-        forget();
+        auto renamed = host::Rename(HostPath(from), HostPath(to), replace);
+        Forget();
         return renamed;
     }
 
-    host::FileResult<host::VolumeSpace> HostVolume::space() const
+    host::FileResult<host::VolumeSpace> HostVolume::GetSpace() const
     {
-        return host::volumeSpace(m_Root);
+        return host::GetVolumeSpace(root);
     }
 
-    host::FileResult<void> HostVolume::format() const
+    host::FileResult<void> HostVolume::Format() const
     {
         std::error_code error;
-        for (const auto& entry : std::filesystem::directory_iterator(hostPath({}), error))
+        for (const auto& entry : std::filesystem::directory_iterator(HostPath({}), error))
         {
             std::filesystem::remove_all(entry.path(), error);
         }
-        forget();
+        Forget();
         if (error)
         {
             return std::unexpected(host::FileError::Other);
@@ -152,8 +160,8 @@ namespace bkrnl
         return {};
     }
 
-    std::string HostVolume::describe(std::string_view relative) const
+    std::string HostVolume::Describe(std::string_view relative) const
     {
-        return hostPath(relative).string();
+        return HostPath(relative).string();
     }
 }

@@ -8,31 +8,35 @@
 
 namespace bkrnl
 {
-    // The volume of a disc image, which is read-only.
+    /// The volume of a disc image, which is read-only: every change fails as AccessDenied.
     class DiscVolume final : public Volume
     {
     public:
-        explicit DiscVolume(std::shared_ptr<const DiscImage> image) noexcept :
-            m_Image(std::move(image))
+        /// Makes the volume of an image.
+        ///
+        /// @param discImage The image, which the volume and its open files keep open.
+        explicit DiscVolume(std::shared_ptr<const DiscImage> discImage) noexcept :
+            image(std::move(discImage))
         {
         }
 
-        bool readOnly() const noexcept override
+        /// @return True: a disc is read-only.
+        bool IsReadOnly() const noexcept override
         {
             return true;
         }
 
-        host::FileResult<host::FileStatus> status(std::string_view relative) const override;
-        host::FileResult<std::unique_ptr<VolumeFile>> open(std::string_view relative, host::OpenMode mode, bool write, bool truncate) const override;
-        host::FileResult<void> createDirectory(std::string_view relative) const override;
-        host::FileResult<std::vector<host::DirectoryEntry>> list(std::string_view relative) const override;
-        host::FileResult<void> remove(std::string_view relative) const override;
-        host::FileResult<void> rename(std::string_view from, std::string_view to, bool replace) const override;
-        host::FileResult<host::VolumeSpace> space() const override;
-        host::FileResult<void> format() const override;
-        std::string describe(std::string_view relative) const override;
+        host::FileResult<host::FileStatus> Status(std::string_view relative) const override;
+        host::FileResult<std::unique_ptr<VolumeFile>> Open(std::string_view relative, host::OpenMode mode, bool write, bool truncate) const override;
+        host::FileResult<void> MakeDirectory(std::string_view relative) const override;
+        host::FileResult<std::vector<host::DirectoryEntry>> List(std::string_view relative) const override;
+        host::FileResult<void> Remove(std::string_view relative) const override;
+        host::FileResult<void> Rename(std::string_view from, std::string_view to, bool replace) const override;
+        host::FileResult<host::VolumeSpace> GetSpace() const override;
+        host::FileResult<void> Format() const override;
+        std::string Describe(std::string_view relative) const override;
 
     private:
-        std::shared_ptr<const DiscImage> m_Image;
+        std::shared_ptr<const DiscImage> image; ///< The image.
     };
 }

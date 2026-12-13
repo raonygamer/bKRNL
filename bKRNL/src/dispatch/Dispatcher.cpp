@@ -12,49 +12,65 @@ namespace bkrnl
     {
         using layout::DispatcherType;
 
-        DispatcherType typeOf(bjit::guest::Address object)
+        /// Reads a dispatcher object's type from its header.
+        ///
+        /// @param object The object's guest address.
+        /// @return Its DispatcherHeader::Type.
+        DispatcherType TypeOf(bjit::guest::Address object)
         {
             return static_cast<DispatcherType>(bjit::guest::Load<std::uint8_t>(object));
         }
 
-        std::int32_t signalState(bjit::guest::Address object)
+        /// Reads a dispatcher object's signal state.
+        ///
+        /// @param object The object's guest address.
+        /// @return Its DispatcherHeader::SignalState.
+        std::int32_t SignalState(bjit::guest::Address object)
         {
-            return bjit::guest::Load<std::int32_t>(layout::signalStateOf(object));
+            return bjit::guest::Load<std::int32_t>(layout::SignalStateOf(object));
         }
 
-        void setSignalState(bjit::guest::Address object, std::int32_t state)
+        /// Writes a dispatcher object's signal state.
+        ///
+        /// @param object The object's guest address.
+        /// @param state The new DispatcherHeader::SignalState.
+        void SetSignalState(bjit::guest::Address object, std::int32_t state)
         {
-            bjit::guest::Store(layout::signalStateOf(object), state);
+            bjit::guest::Store(layout::SignalStateOf(object), state);
         }
 
-        bjit::guest::Address ownerOf(bjit::guest::Address mutant)
+        /// Reads a mutant's owner.
+        ///
+        /// @param mutant The KMUTANT's guest address.
+        /// @return The owning thread's ETHREAD, or 0 where it has none.
+        bjit::guest::Address OwnerOf(bjit::guest::Address mutant)
         {
             return bjit::guest::Load<bjit::guest::Address>(mutant + static_cast<bjit::guest::Address>(offsetof(layout::KMUTANT, OwnerThread)));
         }
     }
 
-    bool Dispatcher::isSignaled(bjit::guest::Address object, const WaitState& waiter) const
+    bool Dispatcher::IsSignaled(bjit::guest::Address object, const WaitState& waiter) const
     {
-        if (typeOf(object) == DispatcherType::Mutant)
+        if (TypeOf(object) == DispatcherType::Mutant)
         {
-            return signalState(object) > 0 || ownerOf(object) == waiter.Thread;
+            return SignalState(object) > 0 || OwnerOf(object) == waiter.Thread;
         }
-        return signalState(object) > 0;
+        return SignalState(object) > 0;
     }
 
-    std::uint32_t Dispatcher::acquire(bjit::guest::Address object, WaitState& waiter)
+    std::uint32_t Dispatcher::Acquire(bjit::guest::Address object, WaitState& waiter)
     {
-        switch (typeOf(object))
+        switch (TypeOf(object))
         {
         case DispatcherType::SynchronizationEvent:
         case DispatcherType::SynchronizationTimer:
-            setSignalState(object, 0);
+            SetSignalState(object, 0);
             return 0;
         case DispatcherType::Semaphore:
-            setSignalState(object, signalState(object) - 1);
+            SetSignalState(object, SignalState(object) - 1);
             return 0;
         case DispatcherType::Mutant: {
-            setSignalState(object, signalState(object) - 1);
+            SetSignalState(object, SignalState(object) - 1);
             bjit::guest::Store(object + static_cast<bjit::guest::Address>(offsetof(layout::KMUTANT, OwnerThread)), waiter.Thread);
             const auto abandoned = object + static_cast<bjit::guest::Address>(offsetof(layout::KMUTANT, Abandoned));
             if (bjit::guest::Load<std::uint8_t>(abandoned) != 0)
@@ -70,22 +86,22 @@ namespace bkrnl
         }
     }
 
-    std::optional<std::uint32_t> Dispatcher::trySatisfy(std::span<const bjit::guest::Address> objects, bool waitAll, WaitState& waiter)
+    std::optional<std::uint32_t> Dispatcher::TrySatisfy(std::span<const bjit::guest::Address> objects, bool waitAll, WaitState& waiter)
     {
         if (!waitAll)
         {
             for (std::uint32_t i = 0; i < objects.size(); i++)
             {
-                if (isSignaled(objects[i], waiter))
+                if (IsSignaled(objects[i], waiter))
                 {
-                    return i | acquire(objects[i], waiter);
+                    return i | Acquire(objects[i], waiter);
                 }
             }
             return std::nullopt;
         }
         for (const bjit::guest::Address object : objects)
         {
-            if (!isSignaled(object, waiter))
+            if (!IsSignaled(object, waiter))
             {
                 return std::nullopt;
             }
@@ -93,14 +109,14 @@ namespace bkrnl
         std::uint32_t abandoned = 0;
         for (const bjit::guest::Address object : objects)
         {
-            abandoned |= acquire(object, waiter);
+            abandoned |= Acquire(object, waiter);
         }
         return status::Wait0 | abandoned;
     }
 
-    void Dispatcher::link(WaitBlock& block)
+    void Dispatcher::Link(WaitBlock& block)
     {
-        WaiterList& list = m_Waiters[block.Object];
+        WaiterList& list = waiters[block.Object];
         block.Previous = list.Tail;
         block.Next = nullptr;
         (list.Tail ? list.Tail->Next : list.Head) = &block;
@@ -108,74 +124,74 @@ namespace bkrnl
         block.Linked = true;
     }
 
-    void Dispatcher::unlink(WaitBlock& block)
+    void Dispatcher::Unlink(WaitBlock& block)
     {
         if (!block.Linked)
         {
             return;
         }
-        WaiterList& list = m_Waiters[block.Object];
+        WaiterList& list = waiters[block.Object];
         (block.Previous ? block.Previous->Next : list.Head) = block.Next;
         (block.Next ? block.Next->Previous : list.Tail) = block.Previous;
         block.Linked = false;
     }
 
-    void Dispatcher::complete(WaitState& waiter, std::uint32_t result)
+    void Dispatcher::Complete(WaitState& waiter, std::uint32_t result)
     {
         for (std::uint32_t i = 0; i < waiter.BlockCount; i++)
         {
-            unlink(waiter.Blocks[i]);
+            Unlink(waiter.Blocks[i]);
         }
         waiter.Result = result;
         waiter.Wake.notify_one();
     }
 
-    void Dispatcher::satisfyWaiters(bjit::guest::Address object)
+    void Dispatcher::SatisfyWaiters(bjit::guest::Address object)
     {
-        const auto list = m_Waiters.find(object);
-        if (list == m_Waiters.end())
+        const auto list = waiters.find(object);
+        if (list == waiters.end())
         {
             return;
         }
         WaitBlock* block = list->second.Head;
-        while (block && isSignaled(object, *block->Waiter))
+        while (block && IsSignaled(object, *block->Waiter))
         {
             WaitBlock* const next = block->Next;
             WaitState& waiter = *block->Waiter;
             if (!waiter.WaitAll)
             {
-                complete(waiter, block->Index | acquire(object, waiter));
+                Complete(waiter, block->Index | Acquire(object, waiter));
             }
             else
             {
                 bool all = true;
                 for (std::uint32_t i = 0; i < waiter.BlockCount && all; i++)
                 {
-                    all = isSignaled(waiter.Blocks[i].Object, waiter);
+                    all = IsSignaled(waiter.Blocks[i].Object, waiter);
                 }
                 if (all)
                 {
                     std::uint32_t abandoned = 0;
                     for (std::uint32_t i = 0; i < waiter.BlockCount; i++)
                     {
-                        abandoned |= acquire(waiter.Blocks[i].Object, waiter);
+                        abandoned |= Acquire(waiter.Blocks[i].Object, waiter);
                     }
-                    complete(waiter, status::Wait0 | abandoned);
+                    Complete(waiter, status::Wait0 | abandoned);
                 }
             }
             block = next;
         }
     }
 
-    std::uint32_t Dispatcher::runAPCs(WaitState& waiter, bjit::guest::CallFrame& frame, std::unique_lock<std::mutex>& lock)
+    std::uint32_t Dispatcher::RunAPCs(WaitState& waiter, bjit::guest::CallFrame& frame, std::unique_lock<std::mutex>& guard)
     {
         while (!waiter.APCs.empty())
         {
             const UserAPC apc = waiter.APCs.front();
             waiter.APCs.pop_front();
-            lock.unlock();
+            guard.unlock();
             const bjit::guest::CallResult result = frame.Call(apc.Routine, apc.Arguments);
-            lock.lock();
+            guard.lock();
             if (result.Status != bjit::guest::CallStatus::Returned)
             {
                 break;
@@ -184,25 +200,25 @@ namespace bkrnl
         return status::UserAPC;
     }
 
-    std::uint32_t Dispatcher::wait(WaitState& waiter, std::span<const bjit::guest::Address> objects, bool waitAll, std::optional<clock::Deadline> deadline, bjit::guest::CallFrame* frame)
+    std::uint32_t Dispatcher::Wait(WaitState& waiter, std::span<const bjit::guest::Address> objects, bool waitAll, std::optional<clock::Deadline> deadline, bjit::guest::CallFrame* frame)
     {
         if (objects.size() > MaximumWaitObjects)
         {
             return status::InvalidParameter;
         }
         std::array<WaitBlock, MaximumWaitObjects> blocks;
-        std::unique_lock lock(m_Lock);
+        std::unique_lock guard(lock);
         for (;;)
         {
             if (frame && !waiter.APCs.empty())
             {
-                return runAPCs(waiter, *frame, lock);
+                return RunAPCs(waiter, *frame, guard);
             }
-            if (const auto satisfied = trySatisfy(objects, waitAll, waiter))
+            if (const auto satisfied = TrySatisfy(objects, waitAll, waiter))
             {
                 return *satisfied;
             }
-            if (m_Recompiler.IsStopRequested())
+            if (machine.IsStopRequested())
             {
                 return status::Alerted;
             }
@@ -214,7 +230,7 @@ namespace bkrnl
             for (std::uint32_t i = 0; i < objects.size(); i++)
             {
                 blocks[i] = WaitBlock{ &waiter, objects[i], i, nullptr, nullptr, false };
-                link(blocks[i]);
+                Link(blocks[i]);
             }
             waiter.Blocks = blocks.data();
             waiter.BlockCount = static_cast<std::uint32_t>(objects.size());
@@ -223,27 +239,27 @@ namespace bkrnl
             waiter.Result.reset();
             waiter.Waiting = true;
             waiter.PreviousWaiting = nullptr;
-            waiter.NextWaiting = m_Waiting;
-            if (m_Waiting)
+            waiter.NextWaiting = waiting;
+            if (waiting)
             {
-                m_Waiting->PreviousWaiting = &waiter;
+                waiting->PreviousWaiting = &waiter;
             }
-            m_Waiting = &waiter;
+            waiting = &waiter;
 
             const auto woken = [&]
             {
-                return waiter.Result || (waiter.Alertable && !waiter.APCs.empty()) || m_Recompiler.IsStopRequested();
+                return waiter.Result || (waiter.Alertable && !waiter.APCs.empty()) || machine.IsStopRequested();
             };
             if (deadline)
             {
-                waiter.Wake.wait_until(lock, *deadline, woken);
+                waiter.Wake.wait_until(guard, *deadline, woken);
             }
             else
             {
-                waiter.Wake.wait(lock, woken);
+                waiter.Wake.wait(guard, woken);
             }
 
-            (waiter.PreviousWaiting ? waiter.PreviousWaiting->NextWaiting : m_Waiting) = waiter.NextWaiting;
+            (waiter.PreviousWaiting ? waiter.PreviousWaiting->NextWaiting : waiting) = waiter.NextWaiting;
             if (waiter.NextWaiting)
             {
                 waiter.NextWaiting->PreviousWaiting = waiter.PreviousWaiting;
@@ -251,7 +267,7 @@ namespace bkrnl
             waiter.Waiting = false;
             for (std::uint32_t i = 0; i < waiter.BlockCount; i++)
             {
-                unlink(blocks[i]);
+                Unlink(blocks[i]);
             }
             waiter.Blocks = nullptr;
             waiter.BlockCount = 0;
@@ -263,56 +279,56 @@ namespace bkrnl
         }
     }
 
-    std::uint32_t Dispatcher::delay(WaitState& waiter, clock::Deadline deadline, bjit::guest::CallFrame* frame)
+    std::uint32_t Dispatcher::Delay(WaitState& waiter, clock::Deadline deadline, bjit::guest::CallFrame* frame)
     {
-        const std::uint32_t result = wait(waiter, {}, false, deadline, frame);
+        const std::uint32_t result = Wait(waiter, {}, false, deadline, frame);
         return result == status::Timeout ? status::Success : result;
     }
 
-    std::int32_t Dispatcher::setEvent(bjit::guest::Address event)
+    std::int32_t Dispatcher::SetEvent(bjit::guest::Address event)
     {
-        std::scoped_lock lock(m_Lock);
-        const std::int32_t previous = signalState(event);
+        std::scoped_lock guard(lock);
+        const std::int32_t previous = SignalState(event);
         if (previous == 0)
         {
-            setSignalState(event, 1);
-            satisfyWaiters(event);
+            SetSignalState(event, 1);
+            SatisfyWaiters(event);
         }
         return previous;
     }
 
-    std::int32_t Dispatcher::resetEvent(bjit::guest::Address event)
+    std::int32_t Dispatcher::ResetEvent(bjit::guest::Address event)
     {
-        std::scoped_lock lock(m_Lock);
-        const std::int32_t previous = signalState(event);
-        setSignalState(event, 0);
+        std::scoped_lock guard(lock);
+        const std::int32_t previous = SignalState(event);
+        SetSignalState(event, 0);
         return previous;
     }
 
-    std::uint32_t Dispatcher::releaseSemaphore(bjit::guest::Address semaphore, std::int32_t count, std::int32_t& previous)
+    std::uint32_t Dispatcher::ReleaseSemaphore(bjit::guest::Address semaphore, std::int32_t count, std::int32_t& previous)
     {
-        std::scoped_lock lock(m_Lock);
-        previous = signalState(semaphore);
+        std::scoped_lock guard(lock);
+        previous = SignalState(semaphore);
         const auto limit = bjit::guest::Load<std::int32_t>(semaphore + static_cast<bjit::guest::Address>(offsetof(layout::KSEMAPHORE, Limit)));
         if (count <= 0 || previous > limit - count)
         {
             return status::SemaphoreLimitExceeded;
         }
-        setSignalState(semaphore, previous + count);
-        satisfyWaiters(semaphore);
+        SetSignalState(semaphore, previous + count);
+        SatisfyWaiters(semaphore);
         return status::Success;
     }
 
-    void Dispatcher::signal(bjit::guest::Address object, std::int32_t state)
+    void Dispatcher::Signal(bjit::guest::Address object, std::int32_t state)
     {
-        std::scoped_lock lock(m_Lock);
-        setSignalState(object, state);
-        satisfyWaiters(object);
+        std::scoped_lock guard(lock);
+        SetSignalState(object, state);
+        SatisfyWaiters(object);
     }
 
-    void Dispatcher::queueUserAPC(WaitState& waiter, const UserAPC& apc)
+    void Dispatcher::QueueUserAPC(WaitState& waiter, const UserAPC& apc)
     {
-        std::scoped_lock lock(m_Lock);
+        std::scoped_lock guard(lock);
         waiter.APCs.push_back(apc);
         if (waiter.Waiting && waiter.Alertable)
         {
@@ -320,10 +336,10 @@ namespace bkrnl
         }
     }
 
-    void Dispatcher::wakeAll()
+    void Dispatcher::WakeAll()
     {
-        std::scoped_lock lock(m_Lock);
-        for (WaitState* waiter = m_Waiting; waiter; waiter = waiter->NextWaiting)
+        std::scoped_lock guard(lock);
+        for (WaitState* waiter = waiting; waiter; waiter = waiter->NextWaiting)
         {
             waiter->Wake.notify_one();
         }

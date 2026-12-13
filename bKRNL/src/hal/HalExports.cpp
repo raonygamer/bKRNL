@@ -13,114 +13,124 @@ namespace bkrnl
 {
     namespace
     {
+        /// The ordinals of the exports the HAL binds, each named after its export.
         namespace ordinal
         {
-            constexpr std::uint32_t AvGetSavedDataAddress = 1;
-            constexpr std::uint32_t AvSendTVEncoderOption = 2;
-            constexpr std::uint32_t AvSetDisplayMode = 3;
-            constexpr std::uint32_t AvSetSavedDataAddress = 4;
-            constexpr std::uint32_t ExQueryNonVolatileSetting = 24;
-            constexpr std::uint32_t HalDiskCachePartitionCount = 40;
-            constexpr std::uint32_t HalGetInterruptVector = 44;
-            constexpr std::uint32_t HalReadWritePCISpace = 46;
-            constexpr std::uint32_t HalRegisterShutdownNotification = 47;
-            constexpr std::uint32_t HalReturnToFirmware = 49;
-            constexpr std::uint32_t KeBugCheck = 95;
-            constexpr std::uint32_t KeConnectInterrupt = 98;
-            constexpr std::uint32_t KeDisconnectInterrupt = 100;
-            constexpr std::uint32_t KeInitializeInterrupt = 109;
-            constexpr std::uint32_t KeQuerySystemTime = 128;
-            constexpr std::uint32_t KeStallExecutionProcessor = 151;
-            constexpr std::uint32_t KeSynchronizeExecution = 153;
-            constexpr std::uint32_t LaunchDataPage = 164;
-            constexpr std::uint32_t XboxHardwareInfo = 322;
-            constexpr std::uint32_t XboxHDKey = 323;
-            constexpr std::uint32_t XboxKrnlVersion = 324;
-            constexpr std::uint32_t XboxSignatureKey = 325;
-            constexpr std::uint32_t XeImageFileName = 326;
-            constexpr std::uint32_t XboxAlternateSignatureKeys = 354;
-            constexpr std::uint32_t HalBootSMCVideoMode = 356;
-            constexpr std::uint32_t IdexChannelObject = 357;
-            constexpr std::uint32_t HalInitiateShutdown = 360;
+            constexpr std::uint32_t AvGetSavedDataAddress = 1;            ///< Returns the address AvSetSavedDataAddress saved.
+            constexpr std::uint32_t AvSendTVEncoderOption = 2;            ///< Sets or queries a TV encoder option.
+            constexpr std::uint32_t AvSetDisplayMode = 3;                 ///< Programs the video encoder.
+            constexpr std::uint32_t AvSetSavedDataAddress = 4;            ///< Saves an address across a title change.
+            constexpr std::uint32_t ExQueryNonVolatileSetting = 24;       ///< Reads a non-volatile setting.
+            constexpr std::uint32_t HalDiskCachePartitionCount = 40;      ///< Data: the disk cache partitions.
+            constexpr std::uint32_t HalGetInterruptVector = 44;           ///< Maps a bus interrupt level to a vector and IRQL.
+            constexpr std::uint32_t HalReadWritePCISpace = 46;            ///< Reads or writes PCI configuration space.
+            constexpr std::uint32_t HalRegisterShutdownNotification = 47; ///< Registers a shutdown notification.
+            constexpr std::uint32_t HalReturnToFirmware = 49;             ///< Leaves the title for the firmware.
+            constexpr std::uint32_t KeBugCheck = 95;                      ///< Stops the system on a fatal error.
+            constexpr std::uint32_t KeConnectInterrupt = 98;              ///< Connects an interrupt object.
+            constexpr std::uint32_t KeDisconnectInterrupt = 100;          ///< Disconnects an interrupt object.
+            constexpr std::uint32_t KeInitializeInterrupt = 109;          ///< Initializes an interrupt object.
+            constexpr std::uint32_t KeQuerySystemTime = 128;              ///< Reads the system time.
+            constexpr std::uint32_t KeStallExecutionProcessor = 151;      ///< Busy-waits for microseconds.
+            constexpr std::uint32_t KeSynchronizeExecution = 153;         ///< Runs a routine at an interrupt's IRQL.
+            constexpr std::uint32_t LaunchDataPage = 164;                 ///< Data: the launch data page pointer.
+            constexpr std::uint32_t XboxHardwareInfo = 322;               ///< Data: the hardware's flags and revisions.
+            constexpr std::uint32_t XboxHDKey = 323;                      ///< Data: the hard disk key.
+            constexpr std::uint32_t XboxKrnlVersion = 324;                ///< Data: the kernel's version.
+            constexpr std::uint32_t XboxSignatureKey = 325;               ///< Data: the signature key.
+            constexpr std::uint32_t XeImageFileName = 326;                ///< Data: the running image's path.
+            constexpr std::uint32_t XboxAlternateSignatureKeys = 354;     ///< Data: the alternate signature keys.
+            constexpr std::uint32_t HalBootSMCVideoMode = 356;            ///< Data: the video mode the SMC booted in.
+            constexpr std::uint32_t IdexChannelObject = 357;              ///< Data: the IDE channel object.
+            constexpr std::uint32_t HalInitiateShutdown = 360;            ///< Shuts the console down.
         }
 
+        /// XBOX_HARDWARE_INFO, the XboxHardwareInfo data export.
         struct HardwareInfo
         {
-            std::uint32_t Flags;
-            std::uint8_t GPURevision;
-            std::uint8_t MCPRevision;
-            std::uint8_t Reserved[2];
+            std::uint32_t Flags;      ///< The hardware's flags; none set.
+            std::uint8_t GPURevision; ///< The GPU's revision.
+            std::uint8_t MCPRevision; ///< The MCP's revision.
+            std::uint8_t Reserved[2]; ///< Unused.
         };
 
+        /// XBOX_KRNL_VERSION, the XboxKrnlVersion data export.
         struct KernelVersion
         {
-            std::uint16_t Major;
-            std::uint16_t Minor;
-            std::uint16_t Build;
-            std::uint16_t QFE;
+            std::uint16_t Major; ///< The major version.
+            std::uint16_t Minor; ///< The minor version.
+            std::uint16_t Build; ///< The build.
+            std::uint16_t QFE;   ///< The fix number.
         };
 
-        // KINTERRUPT, up to the fields the kernel sets.
+        /// KINTERRUPT, up to the fields the kernel sets.
         struct Interrupt
         {
-            bjit::guest::Address ServiceRoutine;
-            bjit::guest::Address ServiceContext;
-            std::uint32_t BusInterruptLevel;
-            std::uint32_t Irql;
-            std::uint8_t Connected;
-            std::uint8_t ShareVector;
-            std::uint8_t Mode;
-            std::uint8_t Padding13;
+            bjit::guest::Address ServiceRoutine; ///< The routine the interrupt would call.
+            bjit::guest::Address ServiceContext; ///< The routine's argument.
+            std::uint32_t BusInterruptLevel;     ///< The bus level, from the vector.
+            std::uint32_t Irql;                  ///< The IRQL the routine runs at.
+            std::uint8_t Connected;              ///< Whether KeConnectInterrupt connected it.
+            std::uint8_t ShareVector;            ///< Whether the vector is shared.
+            std::uint8_t Mode;                   ///< KINTERRUPT_MODE: level-sensitive or latched.
+            std::uint8_t Padding13;              ///< Padding, at 0x13.
         };
 
-        constexpr std::uint32_t s_KeySize = 16;
-        constexpr std::uint32_t s_AlternateSignatureKeys = 16;
-        constexpr std::uint32_t s_IDEChannelSize = 0x40;
-        constexpr std::string_view s_ImageFileName = "\\Device\\CdRom0\\default.xbe";
+        constexpr std::uint32_t KeySize = 16;                ///< The bytes of each key.
+        constexpr std::uint32_t AlternateSignatureKeys = 16; ///< The alternate signature keys.
+        constexpr std::uint32_t IDEChannelSize = 0x40;       ///< The bytes set aside for IdexChannelObject.
+        /// The path XeImageFileName reports: titles run from the disc.
+        constexpr std::string_view ImageFileName = "\\Device\\CdRom0\\default.xbe";
 
-        // AV values: the component pack, NTSC-M and 60 Hz, and the 480p mode flag.
-        constexpr std::uint32_t s_AVPackHDTV = 0x00000004;
-        constexpr std::uint32_t s_AVStandardNTSCM = 0x00000100;
-        constexpr std::uint32_t s_AVRefresh60Hz = 0x00400000;
-        constexpr std::uint32_t s_AVFlagWidescreen = 0x00010000;
-        constexpr std::uint32_t s_AVFlagHDTV480p = 0x00080000;
-        constexpr std::uint32_t s_QueryAVCapabilities = 6;
-        // XC_AUDIO_FLAGS: the speakers in the low word, the digital output's encodings above.
-        constexpr std::uint32_t s_AudioMono = 0x0001;
-        constexpr std::uint32_t s_AudioSurround = 0x0002;
-        constexpr std::uint32_t s_AudioDolbyDigital = 0x00010000;
-        constexpr std::uint32_t s_SMCVideoModeHDTV = 1;
+        constexpr std::uint32_t AVPackHDTV = 0x00000004;       ///< The AV pack: component (HDTV).
+        constexpr std::uint32_t AVStandardNTSCM = 0x00000100;  ///< The TV standard: NTSC-M.
+        constexpr std::uint32_t AVRefresh60Hz = 0x00400000;    ///< The refresh rate: 60 Hz.
+        constexpr std::uint32_t AVFlagWidescreen = 0x00010000; ///< The video flag for widescreen.
+        constexpr std::uint32_t AVFlagHDTV480P = 0x00080000;   ///< The video flag that enables 480p.
+        constexpr std::uint32_t QueryAVCapabilities = 6;       ///< AvSendTVEncoderOption's option that queries the AV capabilities.
+        /// XC_AUDIO_FLAGS for one speaker; the speakers are in the low word, the digital
+        /// output's encodings above.
+        constexpr std::uint32_t AudioMono = 0x0001;
+        constexpr std::uint32_t AudioSurround = 0x0002;         ///< XC_AUDIO_FLAGS for surround speakers.
+        constexpr std::uint32_t AudioDolbyDigital = 0x00010000; ///< XC_AUDIO_FLAGS for Dolby Digital output.
+        constexpr std::uint32_t SMCVideoModeHDTV = 1;           ///< The SMC's video mode for an HDTV pack.
 
-        // Interrupt vectors on the Xbox start above the processor's own, and the IRQL of a
-        // bus level falls from PROFILE_LEVEL.
-        constexpr std::uint32_t s_PrimaryVectorBase = 0x30;
-        constexpr std::uint32_t s_ProfileLevel = 26;
+        /// The vector of bus level 0: interrupt vectors on the Xbox start above the processor's
+        /// own.
+        constexpr std::uint32_t PrimaryVectorBase = 0x30;
+        /// PROFILE_LEVEL, the IRQL a bus level's IRQL falls from: level n runs at 26 - n.
+        constexpr std::uint32_t ProfileLevel = 26;
 
-        // Non-volatile settings, by index, and the EEPROM image's layout.
+        /// Non-volatile settings, by index, the EEPROM image's layout, and the values the
+        /// kernel reports.
         namespace setting
         {
-            constexpr std::uint32_t Language = 0x07;
-            constexpr std::uint32_t VideoFlags = 0x08;
-            constexpr std::uint32_t AudioFlags = 0x09;
-            constexpr std::uint32_t DVDRegion = 0x12;
-            constexpr std::uint32_t FactoryAVRegion = 0x103;
-            constexpr std::uint32_t FactoryGameRegion = 0x104;
-            constexpr std::uint32_t EEPROM = 0xFFFF;
+            constexpr std::uint32_t Language = 0x07;           ///< The language.
+            constexpr std::uint32_t VideoFlags = 0x08;         ///< The video settings, XC_VIDEO_FLAGS.
+            constexpr std::uint32_t AudioFlags = 0x09;         ///< The audio settings, XC_AUDIO_FLAGS.
+            constexpr std::uint32_t DVDRegion = 0x12;          ///< The DVD region.
+            constexpr std::uint32_t FactoryAVRegion = 0x103;   ///< The AV region set at the factory.
+            constexpr std::uint32_t FactoryGameRegion = 0x104; ///< The game region set at the factory.
+            constexpr std::uint32_t EEPROM = 0xFFFF;           ///< The whole EEPROM image.
 
-            constexpr std::uint32_t EEPROMSize = 0x100;
-            constexpr std::uint32_t EEPROMGameRegion = 0x2C;
-            constexpr std::uint32_t EEPROMAVRegion = 0x58;
-            constexpr std::uint32_t EEPROMLanguage = 0xE8;
-            constexpr std::uint32_t EEPROMVideoFlags = 0xEC;
-            constexpr std::uint32_t EEPROMAudioFlags = 0xF0;
+            constexpr std::uint32_t EEPROMSize = 0x100;      ///< The bytes of the EEPROM image.
+            constexpr std::uint32_t EEPROMGameRegion = 0x2C; ///< The game region's offset in the image.
+            constexpr std::uint32_t EEPROMAVRegion = 0x58;   ///< The AV region's offset in the image.
+            constexpr std::uint32_t EEPROMLanguage = 0xE8;   ///< The language's offset in the image.
+            constexpr std::uint32_t EEPROMVideoFlags = 0xEC; ///< The video settings' offset in the image.
+            constexpr std::uint32_t EEPROMAudioFlags = 0xF0; ///< The audio settings' offset in the image.
 
-            constexpr std::uint32_t English = 1;
-            constexpr std::uint32_t NorthAmerica = 1;
-            constexpr std::uint32_t TypeBinary = 3;
-            constexpr std::uint32_t TypeDWORD = 4;
+            constexpr std::uint32_t English = 1;      ///< The language value for English.
+            constexpr std::uint32_t NorthAmerica = 1; ///< The game region value for North America.
+            constexpr std::uint32_t TypeBinary = 3;   ///< REG_BINARY: the value is bytes.
+            constexpr std::uint32_t TypeDWORD = 4;    ///< REG_DWORD: the value is a 32-bit number.
         }
 
-        void storeIfGiven(bjit::guest::Address out, std::uint32_t value)
+        /// Stores a value where the title asked for one.
+        ///
+        /// @param out Where to store it, or 0 for nowhere.
+        /// @param value The value.
+        void StoreIfGiven(bjit::guest::Address out, std::uint32_t value)
         {
             if (out != 0)
             {
@@ -129,55 +139,51 @@ namespace bkrnl
         }
     }
 
-    void HalExports::initialize(KernelData& data)
+    void HalExports::Initialize(KernelData& data)
     {
-        m_HardwareInfo = data.allocate(sizeof(HardwareInfo), 4);
-        bjit::guest::Store(m_HardwareInfo, HardwareInfo{ .Flags = 0, .GPURevision = 0xD3, .MCPRevision = 0xD4, .Reserved = {} });
-        m_KernelVersion = data.allocate(sizeof(KernelVersion), 4);
-        bjit::guest::Store(m_KernelVersion, KernelVersion{ 1, 0, 5838, 1 });
+        hardwareInfo = data.Allocate(sizeof(HardwareInfo), 4);
+        bjit::guest::Store(hardwareInfo, HardwareInfo{ .Flags = 0, .GPURevision = 0xD3, .MCPRevision = 0xD4, .Reserved = {} });
+        kernelVersion = data.Allocate(sizeof(KernelVersion), 4);
+        bjit::guest::Store(kernelVersion, KernelVersion{ 1, 0, 5838, 1 });
 
-        const bjit::guest::Address name = data.allocate(static_cast<std::uint32_t>(s_ImageFileName.size() + 1), 1);
-        std::memcpy(bjit::guest::ToPointer<char>(name), s_ImageFileName.data(), s_ImageFileName.size());
-        bjit::guest::WriteMarks::Note(name, static_cast<std::uint32_t>(s_ImageFileName.size()));
-        m_ImageFileName = data.allocate(sizeof(layout::ANSI_STRING), 4);
-        bjit::guest::Store(m_ImageFileName, layout::ANSI_STRING{ static_cast<std::uint16_t>(s_ImageFileName.size()), static_cast<std::uint16_t>(s_ImageFileName.size() + 1), name });
+        const bjit::guest::Address name = data.Allocate(static_cast<std::uint32_t>(ImageFileName.size() + 1), 1);
+        std::memcpy(bjit::guest::ToPointer<char>(name), ImageFileName.data(), ImageFileName.size());
+        bjit::guest::WriteMarks::Note(name, static_cast<std::uint32_t>(ImageFileName.size()));
+        imageFileName = data.Allocate(sizeof(layout::ANSI_STRING), 4);
+        bjit::guest::Store(imageFileName, layout::ANSI_STRING{ static_cast<std::uint16_t>(ImageFileName.size()), static_cast<std::uint16_t>(ImageFileName.size() + 1), name });
 
         // No title launched this one, so there is no launch data.
-        m_LaunchDataPage = data.allocate(4, 4);
-        m_DiskCachePartitionCount = data.allocate(4, 4);
-        bjit::guest::Store<std::uint32_t>(m_DiskCachePartitionCount, 3);
-        m_BootVideoMode = data.allocate(4, 4);
-        bjit::guest::Store(m_BootVideoMode, s_SMCVideoModeHDTV);
-        m_IDEChannel = data.allocate(s_IDEChannelSize, 4);
-        // The console's keys are secret; titles only feed them to the crypto exports, so
-        // zero keys sign and verify consistently without them.
-        m_HardDiskKey = data.allocate(s_KeySize, 4);
-        m_SignatureKey = data.allocate(s_KeySize, 4);
-        m_AlternateSignatureKeys = data.allocate(s_KeySize * s_AlternateSignatureKeys, 4);
+        launchDataPage = data.Allocate(4, 4);
+        diskCachePartitionCount = data.Allocate(4, 4);
+        bjit::guest::Store<std::uint32_t>(diskCachePartitionCount, 3);
+        bootVideoMode = data.Allocate(4, 4);
+        bjit::guest::Store(bootVideoMode, SMCVideoModeHDTV);
+        ideChannel = data.Allocate(IDEChannelSize, 4);
+        hardDiskKey = data.Allocate(KeySize, 4);
+        signatureKey = data.Allocate(KeySize, 4);
+        alternateSignatureKeys = data.Allocate(KeySize * AlternateSignatureKeys, 4);
     }
 
-    std::uint32_t HalExports::videoFlags() const noexcept
+    std::uint32_t HalExports::GetVideoFlags() const noexcept
     {
-        return s_AVFlagHDTV480p | (m_Widescreen ? s_AVFlagWidescreen : 0);
+        return AVFlagHDTV480P | (widescreen ? AVFlagWidescreen : 0);
     }
 
-    std::uint32_t HalExports::audioFlags() const noexcept
+    std::uint32_t HalExports::GetAudioFlags() const noexcept
     {
-        switch (m_Speakers.load(std::memory_order_relaxed))
+        switch (speakers.load(std::memory_order_relaxed))
         {
         case SpeakerLayout::Mono:
-            return s_AudioMono;
+            return AudioMono;
         case SpeakerLayout::Surround:
-            return s_AudioSurround | s_AudioDolbyDigital;
+            return AudioSurround | AudioDolbyDigital;
         case SpeakerLayout::Stereo:
             break;
         }
         return 0;
     }
 
-    // NTSTATUS ExQueryNonVolatileSetting(ULONG ValueIndex, PULONG Type, PVOID Value,
-    //     ULONG ValueLength, PULONG ResultLength)
-    std::uint32_t HalExports::querySetting(std::uint32_t index, bjit::guest::Address type, bjit::guest::Address value, std::uint32_t length, bjit::guest::Address resultLength) const
+    std::uint32_t HalExports::QuerySetting(std::uint32_t index, bjit::guest::Address type, bjit::guest::Address value, std::uint32_t length, bjit::guest::Address resultLength) const
     {
         if (index == setting::EEPROM)
         {
@@ -188,12 +194,12 @@ namespace bkrnl
             std::memset(bjit::guest::ToPointer<void>(value), 0, setting::EEPROMSize);
             bjit::guest::WriteMarks::Note(value, setting::EEPROMSize);
             bjit::guest::Store(value + setting::EEPROMGameRegion, setting::NorthAmerica);
-            bjit::guest::Store(value + setting::EEPROMAVRegion, s_AVRefresh60Hz | s_AVStandardNTSCM);
+            bjit::guest::Store(value + setting::EEPROMAVRegion, AVRefresh60Hz | AVStandardNTSCM);
             bjit::guest::Store(value + setting::EEPROMLanguage, setting::English);
-            bjit::guest::Store(value + setting::EEPROMVideoFlags, videoFlags());
-            bjit::guest::Store(value + setting::EEPROMAudioFlags, audioFlags());
-            storeIfGiven(type, setting::TypeBinary);
-            storeIfGiven(resultLength, setting::EEPROMSize);
+            bjit::guest::Store(value + setting::EEPROMVideoFlags, GetVideoFlags());
+            bjit::guest::Store(value + setting::EEPROMAudioFlags, GetAudioFlags());
+            StoreIfGiven(type, setting::TypeBinary);
+            StoreIfGiven(resultLength, setting::EEPROMSize);
             return status::Success;
         }
         std::uint32_t result = 0;
@@ -203,16 +209,16 @@ namespace bkrnl
             result = setting::English;
             break;
         case setting::VideoFlags:
-            result = videoFlags();
+            result = GetVideoFlags();
             break;
         case setting::AudioFlags:
-            result = audioFlags();
+            result = GetAudioFlags();
             break;
         case setting::DVDRegion:
             result = 1;
             break;
         case setting::FactoryAVRegion:
-            result = s_AVRefresh60Hz | s_AVStandardNTSCM;
+            result = AVRefresh60Hz | AVStandardNTSCM;
             break;
         case setting::FactoryGameRegion:
             result = setting::NorthAmerica;
@@ -230,82 +236,82 @@ namespace bkrnl
             return status::BufferTooSmall;
         }
         bjit::guest::Store(value, result);
-        storeIfGiven(type, setting::TypeDWORD);
-        storeIfGiven(resultLength, 4);
+        StoreIfGiven(type, setting::TypeDWORD);
+        StoreIfGiven(resultLength, 4);
         return status::Success;
     }
 
-    void HalExports::shutDown(bjit::guest::CallFrame& frame, std::string_view reason)
+    void HalExports::ShutDown(bjit::guest::CallFrame& frame, std::string_view reason)
     {
-        m_Log.write(LogCategory::Diagnostics, reason);
-        m_Recompiler.RequestStop();
+        log.Write(LogCategory::Diagnostics, reason);
+        machine.RequestStop();
         frame.ExitThread();
     }
 
-    void HalExports::bind(ExportTable& exports)
+    void HalExports::Bind(ExportTable& exports)
     {
         using bjit::guest::CallFrame;
         using bjit::guest::CallingConvention;
 
-        exports.bindData(ordinal::XboxHardwareInfo, m_HardwareInfo);
-        exports.bindData(ordinal::XboxKrnlVersion, m_KernelVersion);
-        exports.bindData(ordinal::XeImageFileName, m_ImageFileName);
-        exports.bindData(ordinal::LaunchDataPage, m_LaunchDataPage);
-        exports.bindData(ordinal::HalDiskCachePartitionCount, m_DiskCachePartitionCount);
-        exports.bindData(ordinal::HalBootSMCVideoMode, m_BootVideoMode);
-        exports.bindData(ordinal::IdexChannelObject, m_IDEChannel);
-        exports.bindData(ordinal::XboxHDKey, m_HardDiskKey);
-        exports.bindData(ordinal::XboxSignatureKey, m_SignatureKey);
-        exports.bindData(ordinal::XboxAlternateSignatureKeys, m_AlternateSignatureKeys);
+        exports.BindData(ordinal::XboxHardwareInfo, hardwareInfo);
+        exports.BindData(ordinal::XboxKrnlVersion, kernelVersion);
+        exports.BindData(ordinal::XeImageFileName, imageFileName);
+        exports.BindData(ordinal::LaunchDataPage, launchDataPage);
+        exports.BindData(ordinal::HalDiskCachePartitionCount, diskCachePartitionCount);
+        exports.BindData(ordinal::HalBootSMCVideoMode, bootVideoMode);
+        exports.BindData(ordinal::IdexChannelObject, ideChannel);
+        exports.BindData(ordinal::XboxHDKey, hardDiskKey);
+        exports.BindData(ordinal::XboxSignatureKey, signatureKey);
+        exports.BindData(ordinal::XboxAlternateSignatureKeys, alternateSignatureKeys);
 
         // PVOID AvGetSavedDataAddress(void)
-        exports.bind(ordinal::AvGetSavedDataAddress, CallingConvention::Stdcall, 0, [this](CallFrame& frame)
+        exports.Bind(ordinal::AvGetSavedDataAddress, CallingConvention::Stdcall, 0, [this](CallFrame& frame)
         {
-            frame.SetResult(m_SavedDataAddress.load(std::memory_order_relaxed));
+            frame.SetResult(savedDataAddress.load(std::memory_order_relaxed));
         });
         // VOID AvSetSavedDataAddress(PVOID Address)
-        exports.bind(ordinal::AvSetSavedDataAddress, CallingConvention::Stdcall, 1, [this](CallFrame& frame)
+        exports.Bind(ordinal::AvSetSavedDataAddress, CallingConvention::Stdcall, 1, [this](CallFrame& frame)
         {
-            m_SavedDataAddress.store(frame.GetArgument(0), std::memory_order_relaxed);
+            savedDataAddress.store(frame.GetArgument(0), std::memory_order_relaxed);
         });
         // VOID AvSendTVEncoderOption(PVOID RegisterBase, ULONG Option, ULONG Param, PULONG Result)
-        exports.bind(ordinal::AvSendTVEncoderOption, CallingConvention::Stdcall, 4, [this](CallFrame& frame)
+        exports.Bind(ordinal::AvSendTVEncoderOption, CallingConvention::Stdcall, 4, [this](CallFrame& frame)
         {
             const std::uint32_t option = frame.GetArgument(1);
-            storeIfGiven(frame.GetArgument(3), option == s_QueryAVCapabilities ? s_AVRefresh60Hz | s_AVStandardNTSCM | s_AVPackHDTV | videoFlags() : 0);
+            StoreIfGiven(frame.GetArgument(3), option == QueryAVCapabilities ? AVRefresh60Hz | AVStandardNTSCM | AVPackHDTV | GetVideoFlags() : 0);
         });
         // ULONG AvSetDisplayMode(PVOID RegisterBase, ULONG Step, ULONG Mode, ULONG Format,
         //     ULONG Pitch, ULONG FrameBuffer): programs the encoder, which the presenting
         //     library owns instead.
-        exports.bind(ordinal::AvSetDisplayMode, CallingConvention::Stdcall, 6, [](CallFrame& frame)
+        exports.Bind(ordinal::AvSetDisplayMode, CallingConvention::Stdcall, 6, [](CallFrame& frame)
         {
             frame.SetResult(0);
         });
 
-        exports.bind(ordinal::ExQueryNonVolatileSetting, CallingConvention::Stdcall, 5, [this](CallFrame& frame)
+        exports.Bind(ordinal::ExQueryNonVolatileSetting, CallingConvention::Stdcall, 5, [this](CallFrame& frame)
         {
-            frame.SetResult(querySetting(frame.GetArgument(0), frame.GetArgument(1), frame.GetArgument(2), frame.GetArgument(3), frame.GetArgument(4)));
+            frame.SetResult(QuerySetting(frame.GetArgument(0), frame.GetArgument(1), frame.GetArgument(2), frame.GetArgument(3), frame.GetArgument(4)));
         });
 
         // ULONG HalGetInterruptVector(ULONG BusInterruptLevel, PKIRQL Irql)
-        exports.bind(ordinal::HalGetInterruptVector, CallingConvention::Stdcall, 2, [](CallFrame& frame)
+        exports.Bind(ordinal::HalGetInterruptVector, CallingConvention::Stdcall, 2, [](CallFrame& frame)
         {
             const std::uint32_t level = frame.GetArgument(0);
             if (const bjit::guest::Address irql = frame.GetArgument(1))
             {
-                bjit::guest::Store(irql, static_cast<std::uint8_t>(s_ProfileLevel - level));
+                bjit::guest::Store(irql, static_cast<std::uint8_t>(ProfileLevel - level));
             }
-            frame.SetResult(level + s_PrimaryVectorBase);
+            frame.SetResult(level + PrimaryVectorBase);
         });
         // VOID KeInitializeInterrupt(PKINTERRUPT Interrupt, PKSERVICE_ROUTINE ServiceRoutine,
         //     PVOID ServiceContext, ULONG Vector, KIRQL Irql, KINTERRUPT_MODE InterruptMode,
         //     BOOLEAN ShareVector)
-        exports.bind(ordinal::KeInitializeInterrupt, CallingConvention::Stdcall, 7, [](CallFrame& frame)
+        exports.Bind(ordinal::KeInitializeInterrupt, CallingConvention::Stdcall, 7, [](CallFrame& frame)
         {
             bjit::guest::Store(frame.GetArgument(0), Interrupt{
                                                          .ServiceRoutine = frame.GetArgument(1),
                                                          .ServiceContext = frame.GetArgument(2),
-                                                         .BusInterruptLevel = frame.GetArgument(3) - s_PrimaryVectorBase,
+                                                         .BusInterruptLevel = frame.GetArgument(3) - PrimaryVectorBase,
                                                          .Irql = frame.GetArgument(4) & 0xFF,
                                                          .Connected = 0,
                                                          .ShareVector = static_cast<std::uint8_t>(frame.GetArgument(6)),
@@ -316,7 +322,7 @@ namespace bkrnl
         // Interrupts come from devices whose drivers the title's replaced libraries own, so
         // connected service routines are recorded and never called.
         // BOOLEAN KeConnectInterrupt(PKINTERRUPT Interrupt)
-        exports.bind(ordinal::KeConnectInterrupt, CallingConvention::Stdcall, 1, [](CallFrame& frame)
+        exports.Bind(ordinal::KeConnectInterrupt, CallingConvention::Stdcall, 1, [](CallFrame& frame)
         {
             const bjit::guest::Address connected = frame.GetArgument(0) + static_cast<bjit::guest::Address>(offsetof(Interrupt, Connected));
             const bool wasConnected = bjit::guest::Load<std::uint8_t>(connected) != 0;
@@ -324,7 +330,7 @@ namespace bkrnl
             frame.SetResult(wasConnected ? 0 : 1);
         });
         // BOOLEAN KeDisconnectInterrupt(PKINTERRUPT Interrupt)
-        exports.bind(ordinal::KeDisconnectInterrupt, CallingConvention::Stdcall, 1, [](CallFrame& frame)
+        exports.Bind(ordinal::KeDisconnectInterrupt, CallingConvention::Stdcall, 1, [](CallFrame& frame)
         {
             const bjit::guest::Address connected = frame.GetArgument(0) + static_cast<bjit::guest::Address>(offsetof(Interrupt, Connected));
             const bool wasConnected = bjit::guest::Load<std::uint8_t>(connected) != 0;
@@ -333,24 +339,24 @@ namespace bkrnl
         });
         // BOOLEAN KeSynchronizeExecution(PKINTERRUPT Interrupt, PKSYNCHRONIZE_ROUTINE
         //     SynchronizeRoutine, PVOID SynchronizeContext)
-        exports.bind(ordinal::KeSynchronizeExecution, CallingConvention::Stdcall, 3, [this](CallFrame& frame)
+        exports.Bind(ordinal::KeSynchronizeExecution, CallingConvention::Stdcall, 3, [this](CallFrame& frame)
         {
-            KernelThread& thread = *m_Threads.current();
+            KernelThread& thread = *threads.GetCurrent();
             const auto irql = static_cast<std::uint8_t>(bjit::guest::Load<std::uint32_t>(frame.GetArgument(0) + static_cast<bjit::guest::Address>(offsetof(Interrupt, Irql))));
-            const std::uint8_t previous = m_Threads.raiseIRQL(thread, irql);
+            const std::uint8_t previous = threads.RaiseIRQL(thread, irql);
             const std::uint32_t context = frame.GetArgument(2);
             const bjit::guest::CallResult result = frame.Call(frame.GetArgument(1), std::span(&context, 1));
             if (result.Status != bjit::guest::CallStatus::Returned)
             {
                 return;
             }
-            m_Threads.lowerIRQL(thread, previous);
+            threads.LowerIRQL(thread, previous);
             frame.SetResult(result.EAX & 0xFF);
         });
 
         // VOID HalReadWritePCISpace(ULONG BusNumber, ULONG SlotNumber, ULONG RegisterNumber,
         //     PVOID Buffer, ULONG Length, BOOLEAN WritePCISpace): no device answers.
-        exports.bind(ordinal::HalReadWritePCISpace, CallingConvention::Stdcall, 6, [](CallFrame& frame)
+        exports.Bind(ordinal::HalReadWritePCISpace, CallingConvention::Stdcall, 6, [](CallFrame& frame)
         {
             if ((frame.GetArgument(5) & 0xFF) == 0 && frame.GetArgument(3) != 0)
             {
@@ -360,33 +366,33 @@ namespace bkrnl
         });
         // VOID HalRegisterShutdownNotification(PHAL_SHUTDOWN_REGISTRATION, BOOLEAN Register):
         // the title ends without running them, as the host closes it.
-        exports.bind(ordinal::HalRegisterShutdownNotification, CallingConvention::Stdcall, 2, [](CallFrame&)
+        exports.Bind(ordinal::HalRegisterShutdownNotification, CallingConvention::Stdcall, 2, [](CallFrame&)
         {
         });
         // VOID HalReturnToFirmware(FIRMWARE_REENTRY Routine)
-        exports.bind(ordinal::HalReturnToFirmware, CallingConvention::Stdcall, 1, [this](CallFrame& frame)
+        exports.Bind(ordinal::HalReturnToFirmware, CallingConvention::Stdcall, 1, [this](CallFrame& frame)
         {
-            shutDown(frame, std::format("The title returned to the firmware ({})", frame.GetArgument(0)));
+            ShutDown(frame, std::format("The title returned to the firmware ({})", frame.GetArgument(0)));
         });
         // VOID HalInitiateShutdown(void)
-        exports.bind(ordinal::HalInitiateShutdown, CallingConvention::Stdcall, 0, [this](CallFrame& frame)
+        exports.Bind(ordinal::HalInitiateShutdown, CallingConvention::Stdcall, 0, [this](CallFrame& frame)
         {
-            shutDown(frame, "The title shut the console down");
+            ShutDown(frame, "The title shut the console down");
         });
         // VOID KeBugCheck(ULONG BugCheckCode)
-        exports.bind(ordinal::KeBugCheck, CallingConvention::Stdcall, 1, [this](CallFrame& frame)
+        exports.Bind(ordinal::KeBugCheck, CallingConvention::Stdcall, 1, [this](CallFrame& frame)
         {
-            shutDown(frame, std::format("KeBugCheck({:#010x})", frame.GetArgument(0)));
+            ShutDown(frame, std::format("KeBugCheck({:#010x})", frame.GetArgument(0)));
         });
 
         // VOID KeQuerySystemTime(PLARGE_INTEGER CurrentTime)
-        exports.bind(ordinal::KeQuerySystemTime, CallingConvention::Stdcall, 1, [](CallFrame& frame)
+        exports.Bind(ordinal::KeQuerySystemTime, CallingConvention::Stdcall, 1, [](CallFrame& frame)
         {
-            bjit::guest::Store(frame.GetArgument(0), clock::systemTime());
+            bjit::guest::Store(frame.GetArgument(0), clock::GetSystemTime());
         });
         // VOID KeStallExecutionProcessor(ULONG MicroSeconds): a busy wait, for short and
         // precise delays.
-        exports.bind(ordinal::KeStallExecutionProcessor, CallingConvention::Stdcall, 1, [](CallFrame& frame)
+        exports.Bind(ordinal::KeStallExecutionProcessor, CallingConvention::Stdcall, 1, [](CallFrame& frame)
         {
             const auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(frame.GetArgument(0));
             while (std::chrono::steady_clock::now() < until)

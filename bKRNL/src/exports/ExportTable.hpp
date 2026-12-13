@@ -8,45 +8,68 @@
 
 namespace bkrnl
 {
-    // Runs on every call into an export, before the export, as the Xbox kernel delivers
-    // pending work on kernel entry.
+    /// Runs on every call into an export, before the export, as the Xbox kernel delivers
+    /// pending work on kernel entry.
     class KernelEntry
     {
     public:
-        virtual void enter(bjit::guest::CallFrame& frame) = 0;
+        /// Does the work pending for the calling thread, before an export runs.
+        ///
+        /// @param frame The export's call, on the calling guest thread.
+        virtual void Enter(bjit::guest::CallFrame& frame) = 0;
 
     protected:
+        /// Not destroyed through this interface.
         ~KernelEntry() = default;
     };
 
-    // The kernel exports bound in a recompiler, which it unbinds when destroyed.
+    /// The kernel exports bound in a machine, which it unbinds when destroyed.
     class ExportTable
     {
     public:
-        ExportTable(bjit::guest::Machine& recompiler, KernelEntry& entry) noexcept :
-            m_Recompiler(recompiler),
-            m_Entry(entry)
+        /// Makes a table with no exports bound.
+        ///
+        /// @param guestMachine The machine to bind them in, which must outlive the table.
+        /// @param kernelEntry Runs before every export, and must outlive the table.
+        ExportTable(bjit::guest::Machine& guestMachine, KernelEntry& kernelEntry) noexcept :
+            machine(guestMachine),
+            entry(kernelEntry)
         {
         }
 
         ExportTable(const ExportTable&) = delete;
         ExportTable& operator=(const ExportTable&) = delete;
+        /// Unbinds the exports and functions bound.
         ~ExportTable();
 
-        // Most exports are stdcall; argumentCount counts 32-bit arguments.
-        void bind(std::uint32_t ordinal, bjit::guest::CallingConvention convention, std::uint32_t argumentCount, bjit::guest::HostFunction function);
+        /// Binds a function export, which runs after KernelEntry::Enter.
+        ///
+        /// @param ordinal The export's ordinal.
+        /// @param convention Its calling convention; most exports are stdcall.
+        /// @param argumentCount The 32-bit arguments it takes.
+        /// @param function The host function it runs.
+        /// @note Throws std::logic_error where the machine refuses the ordinal, a bug in bKRNL.
+        void Bind(std::uint32_t ordinal, bjit::guest::CallingConvention convention, std::uint32_t argumentCount, bjit::guest::HostFunction function);
 
-        // Resolves a data export to address, when the title imports it.
-        void bindData(std::uint32_t ordinal, bjit::guest::Address address);
+        /// Resolves a data export, where the title imports it.
+        ///
+        /// @param ordinal The export's ordinal.
+        /// @param address The guest address the title's import gets.
+        void BindData(std::uint32_t ordinal, bjit::guest::Address address);
 
-        // Binds a host function at an address of the kernel's own, outside the title. Calls to
-        // it are not kernel entries.
-        void bindInternal(bjit::guest::Address address, bjit::guest::CallingConvention convention, std::uint32_t argumentCount, bjit::guest::HostFunction function);
+        /// Binds a host function at an address of the kernel's own, outside the title.
+        ///
+        /// @param address Where the guest calls it.
+        /// @param convention Its calling convention.
+        /// @param argumentCount The 32-bit arguments it takes.
+        /// @param function The host function it runs.
+        /// @note Calls to it are not kernel entries: KernelEntry::Enter does not run.
+        void BindInternal(bjit::guest::Address address, bjit::guest::CallingConvention convention, std::uint32_t argumentCount, bjit::guest::HostFunction function);
 
     private:
-        bjit::guest::Machine& m_Recompiler;
-        KernelEntry& m_Entry;
-        std::vector<std::uint32_t> m_Ordinals;
-        std::vector<bjit::guest::Address> m_Addresses;
+        bjit::guest::Machine& machine;               ///< The machine the exports are bound in.
+        KernelEntry& entry;                          ///< Runs before every export.
+        std::vector<std::uint32_t> ordinals;         ///< The exports bound, to unbind.
+        std::vector<bjit::guest::Address> addresses; ///< The internal functions bound, to unbind.
     };
 }

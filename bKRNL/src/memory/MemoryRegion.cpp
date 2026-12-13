@@ -4,76 +4,76 @@
 
 namespace bkrnl
 {
-    MemoryRegion::MemoryRegion(bjit::guest::Machine& recompiler, PhysicalMemory& physical, bjit::guest::Address base, std::uint32_t size, bjit::guest::Address mirror) noexcept :
-        m_Recompiler(recompiler),
-        m_Physical(physical),
-        m_Base(base),
-        m_Size(size),
-        m_Mirror(mirror),
-        m_Pages(base, size / space::PageSize)
+    MemoryRegion::MemoryRegion(bjit::guest::Machine& guestMachine, PhysicalMemory& physicalMemory, bjit::guest::Address regionBase, std::uint32_t regionSize, bjit::guest::Address mirrorBase) noexcept :
+        machine(guestMachine),
+        physical(physicalMemory),
+        base(regionBase),
+        size(regionSize),
+        mirror(mirrorBase),
+        pages(regionBase, regionSize / space::PageSize)
     {
     }
 
     MemoryRegion::~MemoryRegion()
     {
-        if (m_Reserved)
+        if (reserved)
         {
-            static_cast<void>(m_Recompiler.ReleaseMemory(m_Base));
+            static_cast<void>(machine.ReleaseMemory(base));
         }
     }
 
-    bjit::Result<void> MemoryRegion::reserve()
+    bjit::Result<void> MemoryRegion::Reserve()
     {
-        if (m_Mirror)
+        if (mirror)
         {
-            if (m_Recompiler.ReserveMirroredMemoryAt(m_Base, m_Mirror, m_Size))
+            if (machine.ReserveMirroredMemoryAt(base, mirror, size))
             {
-                m_Reserved = m_Mirrored = true;
+                reserved = mirrored = true;
                 return {};
             }
         }
-        auto reserved = m_Recompiler.ReserveMemoryAt(m_Base, m_Size);
-        if (!reserved)
+        auto reservation = machine.ReserveMemoryAt(base, size);
+        if (!reservation)
         {
-            return std::unexpected(std::move(reserved.error()));
+            return std::unexpected(std::move(reservation.error()));
         }
-        m_Reserved = true;
+        reserved = true;
         return {};
     }
 
-    std::optional<bjit::guest::Address> MemoryRegion::allocate(std::uint32_t pages, std::uint32_t alignment, PageRange bounds)
+    std::optional<bjit::guest::Address> MemoryRegion::Allocate(std::uint32_t pageCount, std::uint32_t alignment, PageRange bounds)
     {
-        if (!m_Physical.charge(pages))
+        if (!physical.Charge(pageCount))
         {
             return std::nullopt;
         }
         std::optional<bjit::guest::Address> address;
         {
-            std::scoped_lock lock(m_Mutex);
-            address = m_Pages.allocate(pages, alignment, bounds);
+            std::scoped_lock lock(mutex);
+            address = pages.Allocate(pageCount, alignment, bounds);
         }
         // Committing is a system call, kept outside the lock.
-        if (!address || !m_Recompiler.CommitMemory(*address, pages * space::PageSize))
+        if (!address || !machine.CommitMemory(*address, pageCount * space::PageSize))
         {
             if (address)
             {
-                std::scoped_lock lock(m_Mutex);
-                m_Pages.free(*address, pages);
+                std::scoped_lock lock(mutex);
+                pages.Free(*address, pageCount);
             }
-            m_Physical.release(pages);
+            physical.Release(pageCount);
             return std::nullopt;
         }
         return address;
     }
 
-    void MemoryRegion::free(bjit::guest::Address address, std::uint32_t pages)
+    void MemoryRegion::Free(bjit::guest::Address address, std::uint32_t pageCount)
     {
         // Decommitting discards the contents, so the next allocation starts zeroed.
-        static_cast<void>(m_Recompiler.DecommitMemory(address, pages * space::PageSize));
+        static_cast<void>(machine.DecommitMemory(address, pageCount * space::PageSize));
         {
-            std::scoped_lock lock(m_Mutex);
-            m_Pages.free(address, pages);
+            std::scoped_lock lock(mutex);
+            pages.Free(address, pageCount);
         }
-        m_Physical.release(pages);
+        physical.Release(pageCount);
     }
 }

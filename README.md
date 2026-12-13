@@ -35,9 +35,9 @@ The kernel is written once, over a small host backend per platform; see [CONVENT
 | `DiscRoot` | Without `Disc`, the folder the title sees as its disc |
 | `StorageRoot` | The folder for the hard disk: `Partition1` to `Partition7` as subfolders, or for a partition without its folder, the one named for its drive letter (`E`, `C`, `X`, `Y`, `Z`, `F`, `G`), and the disk's own sectors in `Partition0.bin` |
 | `Log` | Receives the title's `DbgPrint` output and the kernel's diagnostics; standard error without one |
-| `LogCategories` | What `Log` receives (below); `Kernel::setLogCategories` changes them later |
+| `LogCategories` | What `Log` receives (below); `Kernel::SetLogCategories` changes them later |
 | `Widescreen` | The console setting titles read to choose their aspect ratio |
-| `Speakers` | The console's audio setting, stereo, mono or surround, which titles read to choose how they mix; `Kernel::setSpeakers` changes it later |
+| `Speakers` | The console's audio setting, stereo, mono or surround, which titles read to choose how they mix; `Kernel::SetSpeakers` changes it later |
 
 By default, `Log` receives the title's debug output and the kernel's diagnostics. On request it also receives the threads the title starts and ends, the memory it allocates and frees, the files it opens and the sections it loads. Those need the `BKRNL_LOGGING` option, which only debug builds have by default.
 

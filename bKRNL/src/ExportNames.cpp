@@ -6,9 +6,10 @@ namespace bkrnl
 {
     namespace
     {
-        // The xboxkrnl.exe export names, by ordinal. The list follows XboxXBE-Recomp's
-        // runtime/kernel/ordinals.cpp (MIT, TGP482).
-        constexpr std::array<std::string_view, 367> s_ExportNames = {
+        /// The xboxkrnl.exe export names, by ordinal; ordinal 0 has none.
+        ///
+        /// @note The list follows XboxXBE-Recomp's runtime/kernel/ordinals.cpp (MIT, TGP482).
+        constexpr std::array<std::string_view, 367> ExportNames = {
             std::string_view(),
             "AvGetSavedDataAddress",
             "AvSendTVEncoderOption",
@@ -379,8 +380,8 @@ namespace bkrnl
         };
     }
 
-    std::string_view exportName(std::uint32_t ordinal) noexcept
+    std::string_view ExportName(std::uint32_t ordinal) noexcept
     {
-        return ordinal < s_ExportNames.size() ? s_ExportNames[ordinal] : std::string_view();
+        return ordinal < ExportNames.size() ? ExportNames[ordinal] : std::string_view();
     }
 }

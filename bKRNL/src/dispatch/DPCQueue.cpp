@@ -9,66 +9,70 @@ namespace bkrnl
 {
     namespace
     {
-        bjit::guest::Address insertedOf(bjit::guest::Address dpc)
+        /// Finds a DPC's Inserted field, which records whether it is queued.
+        ///
+        /// @param dpc The KDPC's guest address.
+        /// @return The field's guest address.
+        bjit::guest::Address InsertedOf(bjit::guest::Address dpc)
         {
             return dpc + static_cast<bjit::guest::Address>(offsetof(layout::KDPC, Inserted));
         }
     }
 
-    bool DPCQueue::insert(bjit::guest::Address dpc, std::uint32_t argument1, std::uint32_t argument2)
+    bool DPCQueue::Insert(bjit::guest::Address dpc, std::uint32_t argument1, std::uint32_t argument2)
     {
         {
-            std::scoped_lock lock(m_Mutex);
-            if (bjit::guest::Load<std::uint8_t>(insertedOf(dpc)) != 0)
+            std::scoped_lock lock(mutex);
+            if (bjit::guest::Load<std::uint8_t>(InsertedOf(dpc)) != 0)
             {
                 return false;
             }
-            bjit::guest::Store<std::uint8_t>(insertedOf(dpc), 1);
+            bjit::guest::Store<std::uint8_t>(InsertedOf(dpc), 1);
             bjit::guest::Store(dpc + static_cast<bjit::guest::Address>(offsetof(layout::KDPC, SystemArgument1)), argument1);
             bjit::guest::Store(dpc + static_cast<bjit::guest::Address>(offsetof(layout::KDPC, SystemArgument2)), argument2);
-            m_Queue.push_back(dpc);
+            queue.push_back(dpc);
         }
-        m_Queued.notify_one();
+        queued.notify_one();
         return true;
     }
 
-    bool DPCQueue::remove(bjit::guest::Address dpc)
+    bool DPCQueue::Remove(bjit::guest::Address dpc)
     {
-        std::scoped_lock lock(m_Mutex);
-        const auto it = std::find(m_Queue.begin(), m_Queue.end(), dpc);
-        if (it == m_Queue.end())
+        std::scoped_lock lock(mutex);
+        const auto it = std::find(queue.begin(), queue.end(), dpc);
+        if (it == queue.end())
         {
             return false;
         }
-        m_Queue.erase(it);
-        bjit::guest::Store<std::uint8_t>(insertedOf(dpc), 0);
+        queue.erase(it);
+        bjit::guest::Store<std::uint8_t>(InsertedOf(dpc), 0);
         return true;
     }
 
-    std::optional<DPCQueue::Entry> DPCQueue::next()
+    std::optional<DPCQueue::Entry> DPCQueue::Next()
     {
-        std::unique_lock lock(m_Mutex);
-        m_Queued.wait(lock, [this]
+        std::unique_lock lock(mutex);
+        queued.wait(lock, [this]
         {
-            return m_Stopped || !m_Queue.empty();
+            return stopped || !queue.empty();
         });
-        if (m_Stopped)
+        if (stopped)
         {
             return std::nullopt;
         }
-        const bjit::guest::Address dpc = m_Queue.front();
-        m_Queue.pop_front();
+        const bjit::guest::Address dpc = queue.front();
+        queue.pop_front();
         const auto fields = bjit::guest::Load<layout::KDPC>(dpc);
-        bjit::guest::Store<std::uint8_t>(insertedOf(dpc), 0);
+        bjit::guest::Store<std::uint8_t>(InsertedOf(dpc), 0);
         return Entry{ fields.DeferredRoutine, dpc, fields.DeferredContext, fields.SystemArgument1, fields.SystemArgument2 };
     }
 
-    void DPCQueue::stop()
+    void DPCQueue::Stop()
     {
         {
-            std::scoped_lock lock(m_Mutex);
-            m_Stopped = true;
+            std::scoped_lock lock(mutex);
+            stopped = true;
         }
-        m_Queued.notify_all();
+        queued.notify_all();
     }
 }

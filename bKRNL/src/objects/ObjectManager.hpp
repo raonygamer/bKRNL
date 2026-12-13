@@ -14,60 +14,95 @@
 
 namespace bkrnl
 {
-    // Pseudo handles that name the current thread and process.
-    constexpr std::uint32_t CurrentThreadHandle = 0xFFFFFFFE;
-    constexpr std::uint32_t CurrentProcessHandle = 0xFFFFFFFF;
+    constexpr std::uint32_t CurrentThreadHandle = 0xFFFFFFFE;  ///< The pseudo handle that names the current thread.
+    constexpr std::uint32_t CurrentProcessHandle = 0xFFFFFFFF; ///< The pseudo handle that names the current process.
 
-    // The object manager: handles, pointer references, names, and the object type objects
-    // titles compare against. Thread-safe.
+    /// The object manager: handles, pointer references, names, and the object type objects
+    /// titles compare against.
+    ///
+    /// @note Thread-safe.
     class ObjectManager
     {
     public:
-        // Resolves the current thread's object, for the CurrentThreadHandle pseudo handle.
+        /// Resolves the current thread's object, for the CurrentThreadHandle pseudo handle.
         using CurrentThreadResolver = std::function<std::shared_ptr<KernelObject>()>;
 
-        explicit ObjectManager(CurrentThreadResolver currentThread) noexcept :
-            m_CurrentThread(std::move(currentThread))
+        /// Makes an object manager with no handles, names or type objects.
+        ///
+        /// @param currentThreadResolver Resolves the calling thread's object; called on the
+        ///        thread that references CurrentThreadHandle.
+        explicit ObjectManager(CurrentThreadResolver currentThreadResolver) noexcept :
+            currentThread(std::move(currentThreadResolver))
         {
         }
 
-        // Creates the type objects in kernel data, once the memory manager has reserved it.
-        void initialize(KernelData& data);
+        /// Creates the type objects in kernel data, once the memory manager has reserved it.
+        ///
+        /// @param data The kernel data the OBJECT_TYPEs are allocated in.
+        void Initialize(KernelData& data);
 
-        void bindExports(ExportTable& exports);
+        /// Binds the type object data exports and NtClose, NtDuplicateObject,
+        /// ObReferenceObjectByHandle and ObfDereferenceObject.
+        ///
+        /// @param exports The table to bind them in.
+        /// @note Call after Initialize, whose type objects the data exports resolve to.
+        void BindExports(ExportTable& exports);
 
-        // The OBJECT_TYPE in title memory for a type.
-        bjit::guest::Address typeObject(ObjectType type) const noexcept
+        /// Finds the type object of a kind of object.
+        ///
+        /// @param type The kind; not ObjectType::Count.
+        /// @return The OBJECT_TYPE in title memory, or 0 before Initialize.
+        bjit::guest::Address TypeObject(ObjectType type) const noexcept
         {
-            return m_TypeObjects[static_cast<std::size_t>(type)];
+            return typeObjects[static_cast<std::size_t>(type)];
         }
 
-        std::uint32_t insert(std::shared_ptr<KernelObject> object)
+        /// Opens a handle to an object.
+        ///
+        /// @param object The object, which the handle holds alive.
+        /// @return The handle.
+        std::uint32_t Insert(std::shared_ptr<KernelObject> object)
         {
-            return m_Handles.insert(std::move(object));
+            return handles.Insert(std::move(object));
         }
 
-        // The object a handle refers to, including the current thread pseudo handle.
-        std::shared_ptr<KernelObject> reference(std::uint32_t handle) const;
+        /// Finds the object a handle refers to, the CurrentThreadHandle pseudo handle included.
+        ///
+        /// @param handle The handle.
+        /// @return The object, or null when @p handle is not open.
+        std::shared_ptr<KernelObject> Reference(std::uint32_t handle) const;
 
-        bool close(std::uint32_t handle)
+        /// Closes a handle.
+        ///
+        /// @param handle The handle.
+        /// @return Whether @p handle was open.
+        bool Close(std::uint32_t handle)
         {
-            return m_Handles.close(handle);
+            return handles.Close(handle);
         }
 
-        // Named objects. A name lasts as long as its object.
-        std::shared_ptr<KernelObject> findNamed(const std::string& name) const;
-        void insertNamed(const std::string& name, const std::shared_ptr<KernelObject>& object);
+        /// Finds a named object.
+        ///
+        /// @param name The name, compared without case.
+        /// @return The object, or null when no living object has @p name.
+        std::shared_ptr<KernelObject> FindNamed(const std::string& name) const;
+        /// Names an object, replacing any object the name had. A name lasts as long as its
+        /// object: the manager does not hold the object alive.
+        ///
+        /// @param name The name, compared without case.
+        /// @param object The object.
+        void InsertNamed(const std::string& name, const std::shared_ptr<KernelObject>& object);
 
     private:
-        HandleTable m_Handles;
-        CurrentThreadResolver m_CurrentThread;
-        std::array<bjit::guest::Address, static_cast<std::size_t>(ObjectType::Count)> m_TypeObjects{};
+        HandleTable handles;                 ///< The title's handles.
+        CurrentThreadResolver currentThread; ///< Resolves CurrentThreadHandle.
+        /// The OBJECT_TYPE of each kind of object, in kernel data.
+        std::array<bjit::guest::Address, static_cast<std::size_t>(ObjectType::Count)> typeObjects{};
 
-        mutable std::mutex m_Mutex;
-        // Pointer references by body: the object and how many references the title holds.
-        std::unordered_map<bjit::guest::Address, std::pair<std::shared_ptr<KernelObject>, std::uint32_t>> m_PointerReferences;
-        // Case-insensitive names, lower-cased.
-        std::unordered_map<std::string, std::weak_ptr<KernelObject>> m_Names;
+        mutable std::mutex mutex; ///< Guards pointerReferences and names.
+        /// Pointer references by body: the object and how many references the title holds.
+        std::unordered_map<bjit::guest::Address, std::pair<std::shared_ptr<KernelObject>, std::uint32_t>> pointerReferences;
+        /// Case-insensitive names, lower-cased.
+        std::unordered_map<std::string, std::weak_ptr<KernelObject>> names;
     };
 }

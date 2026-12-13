@@ -4,75 +4,75 @@
 
 namespace bkrnl
 {
-    bjit::guest::Address Pool::allocate(std::uint32_t size)
+    bjit::guest::Address Pool::Allocate(std::uint32_t size)
     {
-        if (size > s_LargestSmall)
+        if (size > LargestSmall)
         {
-            const std::uint32_t pages = space::pagesFor(size);
-            const auto address = m_Region.allocate(pages);
+            const std::uint32_t pages = space::PagesFor(size);
+            const auto address = region.Allocate(pages);
             if (!address)
             {
                 return 0;
             }
-            std::scoped_lock lock(m_Mutex);
-            m_LargeBlocks.emplace(*address, pages);
+            std::scoped_lock lock(mutex);
+            largeBlocks.emplace(*address, pages);
             return *address;
         }
-        const std::size_t sizeClass = size == 0 ? 0 : (size - 1) / s_Granularity;
-        std::unique_lock lock(m_Mutex);
-        std::vector<bjit::guest::Address>& freeBlocks = m_FreeBlocks[sizeClass];
-        if (freeBlocks.empty())
+        const std::size_t sizeClass = size == 0 ? 0 : (size - 1) / Granularity;
+        std::unique_lock lock(mutex);
+        std::vector<bjit::guest::Address>& freeList = freeBlocks[sizeClass];
+        if (freeList.empty())
         {
             lock.unlock();
-            const auto page = m_Region.allocate(1);
+            const auto page = region.Allocate(1);
             if (!page)
             {
                 return 0;
             }
             lock.lock();
-            m_PageClass.emplace(*page, static_cast<std::uint16_t>(sizeClass));
-            const std::uint32_t blockBytes = static_cast<std::uint32_t>(sizeClass + 1) * s_Granularity;
+            pageClass.emplace(*page, static_cast<std::uint16_t>(sizeClass));
+            const std::uint32_t blockBytes = static_cast<std::uint32_t>(sizeClass + 1) * Granularity;
             const std::uint32_t blocks = space::PageSize / blockBytes;
-            freeBlocks.reserve(freeBlocks.size() + blocks);
+            freeList.reserve(freeList.size() + blocks);
             // Pushed in reverse, so that blocks are handed out in address order.
             for (std::uint32_t i = blocks; i-- > 0;)
             {
-                freeBlocks.push_back(*page + i * blockBytes);
+                freeList.push_back(*page + i * blockBytes);
             }
         }
-        const bjit::guest::Address block = freeBlocks.back();
-        freeBlocks.pop_back();
+        const bjit::guest::Address block = freeList.back();
+        freeList.pop_back();
         return block;
     }
 
-    bool Pool::free(bjit::guest::Address address)
+    bool Pool::Free(bjit::guest::Address address)
     {
-        std::unique_lock lock(m_Mutex);
-        if (const auto large = m_LargeBlocks.find(address); large != m_LargeBlocks.end())
+        std::unique_lock lock(mutex);
+        if (const auto large = largeBlocks.find(address); large != largeBlocks.end())
         {
             const std::uint32_t pages = large->second;
-            m_LargeBlocks.erase(large);
+            largeBlocks.erase(large);
             lock.unlock();
-            m_Region.free(address, pages);
+            region.Free(address, pages);
             return true;
         }
-        const auto page = m_PageClass.find(space::alignDown(address, space::PageSize));
-        if (page == m_PageClass.end() || (address % space::PageSize) % ((page->second + 1u) * s_Granularity) != 0)
+        const auto page = pageClass.find(space::AlignDown(address, space::PageSize));
+        if (page == pageClass.end() || (address % space::PageSize) % ((page->second + 1u) * Granularity) != 0)
         {
             return false;
         }
-        m_FreeBlocks[page->second].push_back(address);
+        freeBlocks[page->second].push_back(address);
         return true;
     }
 
-    std::uint32_t Pool::blockSize(bjit::guest::Address address) const
+    std::uint32_t Pool::BlockSize(bjit::guest::Address address) const
     {
-        std::scoped_lock lock(m_Mutex);
-        if (const auto large = m_LargeBlocks.find(address); large != m_LargeBlocks.end())
+        std::scoped_lock lock(mutex);
+        if (const auto large = largeBlocks.find(address); large != largeBlocks.end())
         {
             return large->second * space::PageSize;
         }
-        const auto page = m_PageClass.find(space::alignDown(address, space::PageSize));
-        return page == m_PageClass.end() ? 0 : (page->second + 1u) * s_Granularity;
+        const auto page = pageClass.find(space::AlignDown(address, space::PageSize));
+        return page == pageClass.end() ? 0 : (page->second + 1u) * Granularity;
     }
 }

@@ -11,42 +11,49 @@ namespace bkrnl::tests
 {
     namespace
     {
+        /// A test case TestCase registered.
         struct Registered
         {
-            std::string Name;
-            std::function<void()> Body;
+            std::string Name;           ///< What it shows.
+            std::function<void()> Body; ///< Runs it.
         };
 
-        std::vector<Registered>& registry()
+        /// @return The test cases registered, in the order they were; made on first use, so
+        ///         that test cases at namespace scope in any file can register.
+        std::vector<Registered>& GetRegistry()
         {
-            static std::vector<Registered> s_Registry;
-            return s_Registry;
+            static std::vector<Registered> Registry;
+            return Registry;
         }
 
-        int s_Failures = 0;
+        int Failures = 0; ///< The failed expectations recorded.
     }
 
-    int failures() noexcept
+    int GetFailures() noexcept
     {
-        return s_Failures;
+        return Failures;
     }
 
-    void check(bool condition, std::string_view expression, std::source_location location)
+    void Check(bool condition, std::string_view expression, std::source_location location)
     {
         if (!condition)
         {
-            s_Failures++;
+            Failures++;
             std::println(stderr, "{}:{}: check failed: {}", location.file_name(), location.line(), expression);
         }
     }
 
     TestCase::TestCase(std::string_view name, std::function<void()> body)
     {
-        registry().push_back({ std::string(name), std::move(body) });
+        GetRegistry().push_back({ std::string(name), std::move(body) });
     }
 }
 
-// --based runs every test with bJIT's based title addressing.
+/// Runs every test case and prints each one's result.
+///
+/// @param argc The arguments' count.
+/// @param argv The arguments: --based runs every test with bJIT's based title addressing.
+/// @return 0 where every check passed, else 1.
 int main(int argc, char** argv)
 {
     if (argc > 1 && std::string_view(argv[1]) == "--based")
@@ -57,11 +64,11 @@ int main(int argc, char** argv)
             return 1;
         }
     }
-    for (const auto& test : bkrnl::tests::registry())
+    for (const auto& test : bkrnl::tests::GetRegistry())
     {
-        const int before = bkrnl::tests::failures();
+        const int before = bkrnl::tests::GetFailures();
         test.Body();
-        std::println("{} {}", bkrnl::tests::failures() == before ? "pass" : "FAIL", test.Name);
+        std::println("{} {}", bkrnl::tests::GetFailures() == before ? "pass" : "FAIL", test.Name);
     }
-    return bkrnl::tests::failures() == 0 ? 0 : 1;
+    return bkrnl::tests::GetFailures() == 0 ? 0 : 1;
 }

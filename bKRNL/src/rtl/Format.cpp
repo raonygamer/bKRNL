@@ -11,15 +11,22 @@ namespace bkrnl
 {
     namespace
     {
+        /// A conversion's length modifier.
         enum class Length : std::uint8_t
         {
-            Default,
-            Short,
-            Long,
-            LongLong
+            Default, ///< None: 32 bits.
+            Short,   ///< h: 16 bits.
+            Long,    ///< l: 32 bits, and wide characters and strings.
+            LongLong ///< ll or I64: 64 bits.
         };
 
-        void appendWide(std::string& out, bjit::guest::Address text, std::size_t limit)
+        /// Appends a terminated wide string from title memory, each character past 0xFF as
+        /// '?'.
+        ///
+        /// @param out The text to append to.
+        /// @param text The string's guest address.
+        /// @param limit The most characters to append: the conversion's precision.
+        void AppendWide(std::string& out, bjit::guest::Address text, std::size_t limit)
         {
             for (std::size_t i = 0; i < limit; i++)
             {
@@ -32,9 +39,17 @@ namespace bkrnl
             }
         }
 
-        // Formats one host value with the conversion's flags, width and precision.
+        /// Formats one value with the host's snprintf and the conversion's flags, width and
+        /// precision.
+        ///
+        /// @tparam T The value's host type, which must match @p length and @p conversion.
+        /// @param out The text to append to.
+        /// @param spec The conversion's '%', flags, width and precision, any '*' resolved.
+        /// @param length The host's length modifier for the value, such as "ll".
+        /// @param conversion The conversion character.
+        /// @param value The value.
         template <typename T>
-        void appendHost(std::string& out, std::string_view spec, const char* length, char conversion, T value)
+        void AppendHost(std::string& out, std::string_view spec, const char* length, char conversion, T value)
         {
             char hostSpec[32];
             std::snprintf(hostSpec, sizeof(hostSpec), "%.*s%s%c", static_cast<int>(spec.size()), spec.data(), length, conversion);
@@ -55,8 +70,13 @@ namespace bkrnl
             out += large;
         }
 
-        // Pads a string conversion to its width, honoring the '-' flag.
-        void appendPadded(std::string& out, std::string_view text, int width, bool left)
+        /// Appends a string conversion's text, padded with spaces to its width.
+        ///
+        /// @param out The text to append to.
+        /// @param text The conversion's text.
+        /// @param width The conversion's width.
+        /// @param left Whether the '-' flag pads it on the right rather than the left.
+        void AppendPadded(std::string& out, std::string_view text, int width, bool left)
         {
             const std::size_t padding = width > 0 && static_cast<std::size_t>(width) > text.size() ? width - text.size() : 0;
             if (!left)
@@ -71,7 +91,7 @@ namespace bkrnl
         }
     }
 
-    std::string formatTitleString(bjit::guest::Address format, FormatArguments& arguments)
+    std::string FormatTitleString(bjit::guest::Address format, FormatArguments& arguments)
     {
         std::string out;
         const char* const text = bjit::guest::ToPointer<const char>(format);
@@ -99,7 +119,7 @@ namespace bkrnl
             int width = 0;
             if (i < size && text[i] == '*')
             {
-                width = static_cast<std::int32_t>(arguments.next());
+                width = static_cast<std::int32_t>(arguments.Next());
                 left |= width < 0;
                 spec += std::to_string(width);
                 i++;
@@ -116,7 +136,7 @@ namespace bkrnl
                 precision = 0;
                 if (i < size && text[i] == '*')
                 {
-                    precision = static_cast<std::int32_t>(arguments.next());
+                    precision = static_cast<std::int32_t>(arguments.Next());
                     spec += std::to_string(precision);
                     i++;
                 }
@@ -167,12 +187,12 @@ namespace bkrnl
             case 'i':
                 if (length == Length::LongLong)
                 {
-                    appendHost(out, spec, "ll", conversion, static_cast<long long>(arguments.next64()));
+                    AppendHost(out, spec, "ll", conversion, static_cast<long long>(arguments.Next64()));
                 }
                 else
                 {
-                    const auto value = static_cast<std::int32_t>(arguments.next());
-                    appendHost(out, spec, "", conversion, length == Length::Short ? static_cast<std::int16_t>(value) : value);
+                    const auto value = static_cast<std::int32_t>(arguments.Next());
+                    AppendHost(out, spec, "", conversion, length == Length::Short ? static_cast<std::int16_t>(value) : value);
                 }
                 break;
             case 'u':
@@ -181,27 +201,27 @@ namespace bkrnl
             case 'o':
                 if (length == Length::LongLong)
                 {
-                    appendHost(out, spec, "ll", conversion, static_cast<unsigned long long>(arguments.next64()));
+                    AppendHost(out, spec, "ll", conversion, static_cast<unsigned long long>(arguments.Next64()));
                 }
                 else
                 {
-                    const std::uint32_t value = arguments.next();
-                    appendHost(out, spec, "", conversion, length == Length::Short ? value & 0xFFFF : value);
+                    const std::uint32_t value = arguments.Next();
+                    AppendHost(out, spec, "", conversion, length == Length::Short ? value & 0xFFFF : value);
                 }
                 break;
             case 'p':
-                appendHost(out, spec.size() > 1 ? spec : "%08", "", 'X', arguments.next());
+                AppendHost(out, spec.size() > 1 ? spec : "%08", "", 'X', arguments.Next());
                 break;
             case 'c':
             case 'C': {
-                const std::uint32_t value = arguments.next();
+                const std::uint32_t value = arguments.Next();
                 const char c = (conversion == 'C' || wide || length == Length::Long) && value >= 0x100 ? '?' : static_cast<char>(value);
-                appendPadded(out, std::string_view(&c, 1), width, left);
+                AppendPadded(out, std::string_view(&c, 1), width, left);
                 break;
             }
             case 's':
             case 'S': {
-                const bjit::guest::Address string = arguments.next();
+                const bjit::guest::Address string = arguments.Next();
                 std::string value;
                 if (string == 0)
                 {
@@ -209,19 +229,19 @@ namespace bkrnl
                 }
                 else if (conversion == 'S' || wide || length == Length::Long)
                 {
-                    appendWide(value, string, limit);
+                    AppendWide(value, string, limit);
                 }
                 else
                 {
                     const char* const chars = bjit::guest::ToPointer<const char>(string);
                     value.assign(chars, strnlen(chars, limit));
                 }
-                appendPadded(out, value, width, left);
+                AppendPadded(out, value, width, left);
                 break;
             }
             case 'Z': {
-                const bjit::guest::Address string = arguments.next();
-                appendPadded(out, string == 0 ? "(null)" : readANSIString(string), width, left);
+                const bjit::guest::Address string = arguments.Next();
+                AppendPadded(out, string == 0 ? "(null)" : ReadANSIString(string), width, left);
                 break;
             }
             case 'e':
@@ -231,10 +251,10 @@ namespace bkrnl
             case 'G':
             case 'a':
             case 'A':
-                appendHost(out, spec, "", conversion, std::bit_cast<double>(arguments.next64()));
+                AppendHost(out, spec, "", conversion, std::bit_cast<double>(arguments.Next64()));
                 break;
             case 'n':
-                arguments.next();
+                arguments.Next();
                 break;
             case '%':
                 out.push_back('%');
