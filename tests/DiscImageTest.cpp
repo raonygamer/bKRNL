@@ -133,6 +133,8 @@ namespace bkrnl::tests
             {
                 return;
             }
+            const std::vector<std::string> files = { "b.txt", "default.xbe", "Media/Intro.xmv" };
+            BKRNL_CHECK((*image)->ListFiles() == files);
             const auto executable = (*image)->ReadFile("DEFAULT.XBE");
             BKRNL_CHECK(executable && executable->size() == 4 && std::memcmp(executable->data(), "XBEH", 4) == 0);
             const auto intro = (*image)->ReadFile("media/intro.xmv");

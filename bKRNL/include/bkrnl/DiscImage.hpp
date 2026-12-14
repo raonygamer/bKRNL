@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <memory>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -53,6 +54,11 @@ namespace bkrnl
         /// @param path Its path, as ReadFile takes it.
         /// @return Whether a file, not a directory, is at @p path.
         BKRNL_API bool Contains(std::string_view path) const;
+
+        /// Lists regular files without reading their contents.
+        ///
+        /// @return Disc-relative paths in directory order with original spelling and slash separators.
+        BKRNL_API std::vector<std::string> ListFiles() const;
 
         /// @return The disc's file system, which the kernel's \\Device\\CdRom0 reads.
         const xdvdfs::FileSystem& GetFileSystem() const noexcept

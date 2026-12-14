@@ -39,6 +39,28 @@ namespace bkrnl
         return contents;
     }
 
+    std::vector<std::string> DiscImage::ListFiles() const
+    {
+        std::vector<std::string> paths;
+        const auto visit = [&](const auto& self, const xdvdfs::Entry& directory, const std::string& prefix) -> void
+        {
+            for (const auto index : fileSystem->Children(directory))
+            {
+                const auto& entry = fileSystem->EntryAt(index);
+                if (entry.Directory)
+                {
+                    self(self, entry, prefix + entry.Name + '/');
+                }
+                else
+                {
+                    paths.push_back(prefix + entry.Name);
+                }
+            }
+        };
+        visit(visit, fileSystem->EntryAt(0), {});
+        return paths;
+    }
+
     bool DiscImage::Contains(std::string_view path) const
     {
         const xdvdfs::Entry* const file = fileSystem->Find(path);
