@@ -26,7 +26,7 @@ namespace bkrnl
         MemoryManager(bjit::guest::Machine& guestMachine, const Log& logSink);
 
         /// Reserves the kernel's regions, sets aside the GPU's instance memory at the top of
-        /// RAM, and records the loaded image.
+        /// the physical window, and records the loaded image.
         ///
         /// @return Nothing, the machine's error when a region cannot be reserved, or
         ///         OutOfMemory when the instance memory cannot be set aside.
@@ -43,7 +43,7 @@ namespace bkrnl
             return kernelData.IsMirrored() && physicalWindow.IsMirrored();
         }
 
-        /// @return The console's RAM budget.
+        /// @return The shared commit budget.
         PhysicalMemory& GetPhysical() noexcept
         {
             return physical;
@@ -88,7 +88,7 @@ namespace bkrnl
 
         bjit::guest::Machine& machine; ///< The machine whose memory it manages.
         const Log& log;                ///< Where it tells of allocations.
-        PhysicalMemory physical;       ///< The console's RAM budget, 64 MB of pages.
+        PhysicalMemory physical;       ///< Commit budget shared by all regions.
         KernelData kernelData;         ///< The kernel's variables in the first megabyte.
         MemoryRegion system;           ///< The system range, for kernel stacks and the pool.
         /// Physical memory above the kernel's megabyte, mirrored in the write-combined view.

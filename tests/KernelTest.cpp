@@ -1,6 +1,8 @@
 #include "Check.hpp"
 #include "TitleImage.hpp"
 
+#include "memory/VirtualMemory.hpp"
+
 #include <bjit/guest/Machine.hpp>
 #include <bkrnl/Kernel.hpp>
 
@@ -112,6 +114,56 @@ namespace bkrnl::tests
             kernel->SetEventObject(event);
             BKRNL_CHECK(bjit::guest::Load<std::int32_t>(event + 4) == 1);
             kernel->FreePool(event);
+        });
+
+        /// Exercises the shared page budget through the title's memory exports. The GPU
+        /// window stays bounded even when a virtual allocation exceeds its capacity.
+        const TestCase CommitBudget("Virtual commits can exceed the 64 MiB physical window", []
+        {
+            // Jump through the three import slots at TitleImage::DataAddress.
+            static_assert(TitleImage::DataAddress == 0x12000);
+            // clang-format off
+            constexpr std::uint8_t Code[] = {
+                0xFF, 0x25, 0x00, 0x20, 0x01, 0x00, // MmQueryStatistics
+                0xFF, 0x25, 0x04, 0x20, 0x01, 0x00, // NtAllocateVirtualMemory
+                0xFF, 0x25, 0x08, 0x20, 0x01, 0x00, // NtFreeVirtualMemory
+            };
+            // clang-format on
+            bjit::guest::Machine machine;
+            BKRNL_CHECK(machine.LoadXBE(bjit::xbe::File::Parse(TitleImage::Build(Code, { 181, 184, 199 })).value()));
+            auto kernel = Kernel::Attach(machine);
+            BKRNL_CHECK(kernel);
+            if (!kernel)
+            {
+                return;
+            }
+            constexpr bjit::guest::Address Base = Markers + 0x24;
+            constexpr bjit::guest::Address Size = Base + 4;
+            const auto available = [&machine]
+            {
+                bjit::guest::Store<std::uint32_t>(Markers, 0x24);
+                const auto query = machine.Call(TitleImage::TextAddress, std::array{ Markers });
+                BKRNL_CHECK(query.Status == bjit::guest::CallStatus::Returned && query.EAX == 0);
+                BKRNL_CHECK(Marker(1) == (1u << 20));
+                return Marker(2);
+            };
+            const std::uint32_t before = available();
+            constexpr std::uint32_t Bytes = (64u << 20) + 500 * 1024;
+            BKRNL_CHECK(kernel->AllocateContiguous(Bytes) == 0);
+            bjit::guest::Store<std::uint32_t>(Base, 0);
+            bjit::guest::Store(Size, Bytes);
+            const auto commit = machine.Call(TitleImage::TextAddress + 6, std::array{ Base, 0u, Size, memory::Reserve | memory::Commit, memory::ReadWrite });
+            const bool committed = commit.Status == bjit::guest::CallStatus::Returned && commit.EAX == 0;
+            BKRNL_CHECK(committed);
+            if (!committed)
+            {
+                return;
+            }
+            BKRNL_CHECK(available() == before - Bytes / 4096);
+            bjit::guest::Store<std::uint32_t>(Size, 0);
+            const auto release = machine.Call(TitleImage::TextAddress + 12, std::array{ Base, Size, memory::Release });
+            BKRNL_CHECK(release.Status == bjit::guest::CallStatus::Returned && release.EAX == 0);
+            BKRNL_CHECK(available() == before);
         });
 
         /// Checks that a host thread calling title code gets an ETHREAD of its own, which it
