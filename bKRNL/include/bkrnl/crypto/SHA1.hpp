@@ -1,5 +1,7 @@
 #pragma once
 
+#include <bkrnl/Export.hpp>
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -11,7 +13,7 @@ namespace bkrnl
     ///
     /// The state is trivially copyable, so it can live in the title's context buffer between
     /// calls.
-    class SHA1
+    class BKRNL_API SHA1
     {
     public:
         static constexpr std::size_t DigestSize = 20; ///< The bytes of a digest.
@@ -49,5 +51,5 @@ namespace bkrnl
     /// @param first The first input.
     /// @param second The second input, hashed after the first.
     /// @return The HMAC.
-    SHA1::Digest HMACSHA1(std::span<const std::uint8_t> key, std::span<const std::uint8_t> first, std::span<const std::uint8_t> second) noexcept;
+    BKRNL_API SHA1::Digest HMACSHA1(std::span<const std::uint8_t> key, std::span<const std::uint8_t> first, std::span<const std::uint8_t> second) noexcept;
 }

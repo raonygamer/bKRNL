@@ -1,5 +1,7 @@
 #pragma once
 
+#include <bkrnl/Export.hpp>
+
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -73,7 +75,7 @@ namespace bkrnl::host
 
     /// An open regular file. Reads and writes take explicit offsets, so one file serves
     /// concurrent requests.
-    class File
+    class BKRNL_API File
     {
     public:
         /// Opens a regular file, creating it where @p mode lets it.
@@ -143,35 +145,35 @@ namespace bkrnl::host
     ///
     /// @param path The host path.
     /// @return Its status, or the host's error, such as NotFound.
-    FileResult<FileStatus> StatusOf(const std::filesystem::path& path);
+    BKRNL_API FileResult<FileStatus> StatusOf(const std::filesystem::path& path);
     /// Lists a host directory, without its "." and ".." entries.
     ///
     /// @param path The directory's host path.
     /// @return Its entries in the host's order, or the host's error where it cannot be opened.
     ///         Entries whose status cannot be read are left out.
-    FileResult<std::vector<DirectoryEntry>> ListDirectory(const std::filesystem::path& path);
+    BKRNL_API FileResult<std::vector<DirectoryEntry>> ListDirectory(const std::filesystem::path& path);
     /// Makes a host directory.
     ///
     /// @param path The new directory's host path; its parent must exist.
     /// @return Nothing, or the host's error, such as Exists or NotFound.
-    FileResult<void> MakeDirectory(const std::filesystem::path& path);
+    BKRNL_API FileResult<void> MakeDirectory(const std::filesystem::path& path);
     /// Removes a file or an empty directory.
     ///
     /// @param path The host path.
     /// @return Nothing, or the host's error, such as NotEmpty.
-    FileResult<void> Remove(const std::filesystem::path& path);
+    BKRNL_API FileResult<void> Remove(const std::filesystem::path& path);
     /// Renames or moves a file or directory.
     ///
     /// @param from Its host path.
     /// @param to Its new host path.
     /// @param replace Whether to replace what is at @p to; Exists where it may not.
     /// @return Nothing, or the host's error.
-    FileResult<void> Rename(const std::filesystem::path& from, const std::filesystem::path& to, bool replace);
+    BKRNL_API FileResult<void> Rename(const std::filesystem::path& from, const std::filesystem::path& to, bool replace);
     /// Reads the size and free space of the host volume a path is on.
     ///
     /// @param path A host path on the volume.
     /// @return Its space, or the host's error.
-    FileResult<VolumeSpace> GetVolumeSpace(const std::filesystem::path& path);
+    BKRNL_API FileResult<VolumeSpace> GetVolumeSpace(const std::filesystem::path& path);
 
     /// Finds the host path of @p relative under @p root, whose components match host names
     /// without regard to case, as Xbox file systems do. Components past the last existing one
@@ -180,5 +182,5 @@ namespace bkrnl::host
     /// @param root The host directory the path is relative to.
     /// @param relative '\'-separated components; empty ones are skipped.
     /// @return The host path, which need not exist.
-    std::filesystem::path Resolve(const std::filesystem::path& root, std::string_view relative);
+    BKRNL_API std::filesystem::path Resolve(const std::filesystem::path& root, std::string_view relative);
 }

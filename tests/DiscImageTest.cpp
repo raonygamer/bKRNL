@@ -1,6 +1,7 @@
 #include "Check.hpp"
+#include "TemporaryDirectory.hpp"
 
-#include "io/DiscVolume.hpp"
+#include <bkrnl/io/DiscVolume.hpp>
 
 #include <bkrnl/DiscImage.hpp>
 
@@ -107,13 +108,14 @@ namespace bkrnl::tests
         /// Writes a volume into a new file in the temporary directory, the rest of the file
         /// left as zeros.
         ///
+        /// @param directory Test directory that owns the image.
         /// @param name Part of the file's name.
         /// @param volume The volume's bytes.
         /// @param offset Where in the file the volume starts.
-        /// @return The file's path; the caller removes it.
-        std::filesystem::path WriteImage(std::string_view name, const std::vector<std::uint8_t>& volume, std::uint64_t offset)
+        /// @return The image's path.
+        std::filesystem::path WriteImage(const TemporaryDirectory& directory, std::string_view name, const std::vector<std::uint8_t>& volume, std::uint64_t offset)
         {
-            const std::filesystem::path path = std::filesystem::temp_directory_path() / std::format("bkrnl-{}-{}.iso", name, reinterpret_cast<std::uintptr_t>(&volume));
+            const std::filesystem::path path = directory.GetPath() / std::format("{}.iso", name);
             std::ofstream file(path, std::ios::binary | std::ios::trunc);
             file.seekp(static_cast<std::streamoff>(offset));
             file.write(reinterpret_cast<const char*>(volume.data()), static_cast<std::streamsize>(volume.size()));
@@ -176,27 +178,27 @@ namespace bkrnl::tests
         /// Checks an image of the game volume alone, as extract tools write it.
         const TestCase ExtractedImage("A disc image of the game's volume alone reads by any case, streams and is read-only", []
         {
-            const std::filesystem::path path = WriteImage("xiso", BuildVolume(), 0);
+            const TemporaryDirectory directory;
+            const std::filesystem::path path = WriteImage(directory, "xiso", BuildVolume(), 0);
             CheckImage(path);
-            std::filesystem::remove(path);
         });
 
         /// Checks an image of a whole disc, its game volume at DiscVolumeOffset.
         const TestCase WholeDiscImage("A whole disc's image is read from its game volume", []
         {
-            const std::filesystem::path path = WriteImage("redump", BuildVolume(), DiscVolumeOffset);
+            const TemporaryDirectory directory;
+            const std::filesystem::path path = WriteImage(directory, "redump", BuildVolume(), DiscVolumeOffset);
             CheckImage(path);
-            std::filesystem::remove(path);
         });
 
         /// Checks that DiscImage::Open refuses a file without an Xbox volume, and a file that
         /// does not exist.
         const TestCase NotAnImage("A file without an Xbox volume is not a disc image", []
         {
-            const std::filesystem::path path = WriteImage("plain", std::vector<std::uint8_t>(64 * Sector, 0x41), 0);
+            const TemporaryDirectory directory;
+            const std::filesystem::path path = WriteImage(directory, "plain", std::vector<std::uint8_t>(64 * Sector, 0x41), 0);
             const auto image = DiscImage::Open(path);
             BKRNL_CHECK(!image && image.error().Code == bjit::ErrorCode::InvalidImage);
-            std::filesystem::remove(path);
             BKRNL_CHECK(!DiscImage::Open(path));
         });
     }
