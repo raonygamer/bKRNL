@@ -1,6 +1,6 @@
 #include "crypto/CryptoExports.hpp"
 
-#include "crypto/SHA1.hpp"
+#include <bkrnl/crypto/SHA1.hpp>
 
 #include <cstring>
 #include <type_traits>

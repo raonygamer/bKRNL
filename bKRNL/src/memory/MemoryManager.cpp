@@ -30,7 +30,14 @@ namespace bkrnl
             constexpr std::uint32_t NtQueryVirtualMemory = 217;         ///< Describes virtual memory.
         }
 
-        /// The bytes of the GPU's instance memory: the top of RAM, set aside at boot.
+        /// Shared commit limit for the 32-bit guest. Each region still bounds its own allocations.
+        ///
+        /// @note With mod assets resident, BLACK hit the retail 64 MiB limit committing 500 KiB
+        /// for Naszran Town's opening movie after leaving Naszran Foundry. Only contiguous
+        /// allocations need to fit the physical window shared with the GPU.
+        constexpr std::uint32_t CommitPages = space::PagesFor(4ull << 30);
+
+        /// The bytes at the top of the physical window set aside for the GPU at boot.
         constexpr std::uint32_t InstanceMemorySize = 0x10000;
         /// The end of the physical window, exclusive; MmClaimGpuInstanceMemory returns it.
         constexpr bjit::guest::Address PhysicalEnd = space::PhysicalBase + space::PhysicalSize;
@@ -70,7 +77,7 @@ namespace bkrnl
     MemoryManager::MemoryManager(bjit::guest::Machine& guestMachine, const Log& logSink) :
         machine(guestMachine),
         log(logSink),
-        physical(space::PhysicalSize / space::PageSize),
+        physical(CommitPages),
         kernelData(guestMachine),
         system(guestMachine, physical, space::SystemBase, space::SystemSize),
         physicalWindow(guestMachine, physical, ContiguousBase, space::PhysicalSize - space::KernelDataSize, space::WriteCombined(ContiguousBase)),

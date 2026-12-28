@@ -9,7 +9,6 @@
 #include "exports/ExportTable.hpp"
 #include "hal/HalExports.hpp"
 #include "image/SectionExports.hpp"
-#include "io/DiscVolume.hpp"
 #include "io/HostVolume.hpp"
 #include "io/IOExports.hpp"
 #include "io/ObjectNamespace.hpp"
@@ -18,6 +17,7 @@
 #include "rtl/ExceptionDispatcher.hpp"
 #include "rtl/RtlExports.hpp"
 #include "threads/ThreadManager.hpp"
+#include <bkrnl/io/DiscVolume.hpp>
 
 #include <algorithm>
 #include <array>

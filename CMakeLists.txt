@@ -4,6 +4,7 @@ cmake_minimum_required(VERSION 3.25)
 project(bKRNLSolution LANGUAGES C CXX)
 
 option(BKRNL_BUILD_SHARED "Also build bKRNL as a .so or .dll" ${PROJECT_IS_TOP_LEVEL})
+option(BKRNL_BUILD_TEST_SUITE "Expose the native test suite to an embedding test driver" OFF)
 option(BKRNL_BUILD_TESTS "Register bKRNL tests" ${PROJECT_IS_TOP_LEVEL})
 
 if(PROJECT_IS_TOP_LEVEL)
@@ -24,8 +25,10 @@ check_pie_supported()
 
 add_subdirectory(bKRNL)
 
-if(BKRNL_BUILD_TESTS)
+if(BKRNL_BUILD_TESTS OR BKRNL_BUILD_TEST_SUITE)
     add_subdirectory(tests)
+endif()
+if(BKRNL_BUILD_TESTS)
     include(cmake/FormatCheck.cmake)
     include(cmake/DocumentationCheck.cmake)
 endif()

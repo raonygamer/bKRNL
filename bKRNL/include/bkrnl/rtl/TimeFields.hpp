@@ -1,5 +1,7 @@
 #pragma once
 
+#include <bkrnl/Export.hpp>
+
 #include <cstdint>
 #include <optional>
 
@@ -24,11 +26,11 @@ namespace bkrnl
     ///
     /// @param time The system time, in 100 ns units since January 1, 1601.
     /// @return Its calendar fields, Weekday included.
-    TimeFields TimeFieldsOf(std::int64_t time) noexcept;
+    BKRNL_API TimeFields TimeFieldsOf(std::int64_t time) noexcept;
     /// Converts calendar fields to system time, as RtlTimeFieldsToTime does.
     ///
     /// @param fields The calendar fields; Weekday is ignored.
     /// @return The system time, in 100 ns units since January 1, 1601, or nothing when a
     ///         field is out of range or the date does not exist.
-    std::optional<std::int64_t> TimeOf(const TimeFields& fields) noexcept;
+    BKRNL_API std::optional<std::int64_t> TimeOf(const TimeFields& fields) noexcept;
 }

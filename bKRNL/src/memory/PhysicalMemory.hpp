@@ -5,11 +5,8 @@
 
 namespace bkrnl
 {
-    /// The console's RAM, as a budget of pages.
-    ///
-    /// Every committed page of title-visible memory, whatever its address, is charged to it, so
-    /// that titles see the free memory an Xbox would report and allocations fail where they
-    /// would on one.
+    /// Counts committed guest pages across all memory regions for MmQueryStatistics.
+    /// The budget is independent of the size of the GPU's physical window.
     ///
     /// @note Lock-free: any thread may charge and release at once.
     class PhysicalMemory
@@ -17,7 +14,7 @@ namespace bkrnl
     public:
         /// Makes a budget with all its pages available.
         ///
-        /// @param ramPages The pages of RAM the console has.
+        /// @param ramPages The total number of pages allowed.
         explicit PhysicalMemory(std::uint32_t ramPages) noexcept :
             totalPages(ramPages),
             availablePages(ramPages)
@@ -50,7 +47,7 @@ namespace bkrnl
             availablePages.fetch_add(pages, std::memory_order_relaxed);
         }
 
-        /// @return The pages of RAM the console has.
+        /// @return The total number of pages allowed.
         std::uint32_t GetTotalPages() const noexcept
         {
             return totalPages;
@@ -63,7 +60,7 @@ namespace bkrnl
         }
 
     private:
-        std::uint32_t totalPages;                  ///< The pages of RAM the console has.
+        std::uint32_t totalPages;                  ///< The total number of pages allowed.
         std::atomic<std::uint32_t> availablePages; ///< The pages not charged.
     };
 }

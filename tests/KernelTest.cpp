@@ -1,13 +1,18 @@
 #include "Check.hpp"
+#include "TemporaryDirectory.hpp"
 #include "TitleImage.hpp"
+
+#include <bkrnl/memory/Allocation.hpp>
 
 #include <bjit/guest/Machine.hpp>
 #include <bkrnl/Kernel.hpp>
+#include <bkrnl/threads/EntryPoints.hpp>
 
 #include <array>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <print>
 #include <string_view>
 #include <thread>
 #include <vector>
@@ -18,6 +23,17 @@ namespace bkrnl::tests
     {
         /// Where the test titles record what they saw, 32 bits each, for Marker.
         constexpr bjit::guest::Address Markers = TitleImage::DataAddress + 0x100;
+
+        /// WaitForStop returns the last normal stop. A short title can exit and stop
+        /// the DPC thread before that thread even enters its start routine.
+        ///
+        /// @param stop Outcome reported by the guest dispatcher.
+        /// @return True for an exit or a stop at the kernel's DPC entry point only.
+        bool IsNormalStop(const bjit::guest::StopInfo& stop)
+        {
+            return stop.Reason == bjit::guest::StopReason::ThreadExit ||
+                   (stop.Reason == bjit::guest::StopReason::Terminated && stop.Registers.EIP == DPCThreadAddress);
+        }
 
         /// Runs a title on the kernel until it stops, its log discarded.
         ///
@@ -37,6 +53,10 @@ namespace bkrnl::tests
                 return std::nullopt;
             }
             auto stop = machine.WaitForStop();
+            if (!stop)
+                std::println(stderr, "kernel wait: {}", stop.error().Message);
+            else if (!IsNormalStop(*stop))
+                std::println(stderr, "kernel stop: reason {} thread {} at {:#x}, {}", static_cast<unsigned>(stop->Reason), stop->Thread, stop->Registers.EIP, stop->Instruction);
             return stop ? std::optional(*stop) : std::nullopt;
         }
 
@@ -114,6 +134,56 @@ namespace bkrnl::tests
             kernel->FreePool(event);
         });
 
+        /// Exercises the shared page budget through the title's memory exports. The GPU
+        /// window stays bounded even when a virtual allocation exceeds its capacity.
+        const TestCase CommitBudget("Virtual commits can exceed the 64 MiB physical window", []
+        {
+            // Jump through the three import slots at TitleImage::DataAddress.
+            static_assert(TitleImage::DataAddress == 0x12000);
+            // clang-format off
+            constexpr std::uint8_t Code[] = {
+                0xFF, 0x25, 0x00, 0x20, 0x01, 0x00, // MmQueryStatistics
+                0xFF, 0x25, 0x04, 0x20, 0x01, 0x00, // NtAllocateVirtualMemory
+                0xFF, 0x25, 0x08, 0x20, 0x01, 0x00, // NtFreeVirtualMemory
+            };
+            // clang-format on
+            bjit::guest::Machine machine;
+            BKRNL_CHECK(machine.LoadXBE(bjit::xbe::File::Parse(TitleImage::Build(Code, { 181, 184, 199 })).value()));
+            auto kernel = Kernel::Attach(machine);
+            BKRNL_CHECK(kernel);
+            if (!kernel)
+            {
+                return;
+            }
+            constexpr bjit::guest::Address Base = Markers + 0x24;
+            constexpr bjit::guest::Address Size = Base + 4;
+            const auto available = [&machine]
+            {
+                bjit::guest::Store<std::uint32_t>(Markers, 0x24);
+                const auto query = machine.Call(TitleImage::TextAddress, std::array{ Markers });
+                BKRNL_CHECK(query.Status == bjit::guest::CallStatus::Returned && query.EAX == 0);
+                BKRNL_CHECK(Marker(1) == (1u << 20));
+                return Marker(2);
+            };
+            const std::uint32_t before = available();
+            constexpr std::uint32_t Bytes = (64u << 20) + 500 * 1024;
+            BKRNL_CHECK(kernel->AllocateContiguous(Bytes) == 0);
+            bjit::guest::Store<std::uint32_t>(Base, 0);
+            bjit::guest::Store(Size, Bytes);
+            const auto commit = machine.Call(TitleImage::TextAddress + 6, std::array{ Base, 0u, Size, memory::Reserve | memory::Commit, memory::ReadWrite });
+            const bool committed = commit.Status == bjit::guest::CallStatus::Returned && commit.EAX == 0;
+            BKRNL_CHECK(committed);
+            if (!committed)
+            {
+                return;
+            }
+            BKRNL_CHECK(available() == before - Bytes / 4096);
+            bjit::guest::Store<std::uint32_t>(Size, 0);
+            const auto release = machine.Call(TitleImage::TextAddress + 12, std::array{ Base, Size, memory::Release });
+            BKRNL_CHECK(release.Status == bjit::guest::CallStatus::Returned && release.EAX == 0);
+            BKRNL_CHECK(available() == before);
+        });
+
         /// Checks that a host thread calling title code gets an ETHREAD of its own, which it
         /// keeps from call to call.
         const TestCase AttachedThreads("A host thread that calls title code is a kernel thread of its own", []
@@ -175,7 +245,7 @@ namespace bkrnl::tests
             bjit::guest::Machine machine;
             BKRNL_CHECK(machine.LoadXBE(bjit::xbe::File::Parse(TitleImage::Build(ExceptionsCode, { 302, 312, 258 })).value()));
             const auto stop = Run(machine);
-            BKRNL_CHECK(stop && stop->Reason == bjit::guest::StopReason::ThreadExit);
+            BKRNL_CHECK(stop && IsNormalStop(*stop));
             // The inner handler saw the unwind, the outer one the exception, and the chain
             // ended empty.
             BKRNL_CHECK(Marker(0) == 3);
@@ -238,8 +308,8 @@ namespace bkrnl::tests
         ///        where it is not Partition1, which the kernel makes as the title writes.
         void WriteAndReadBack(std::string_view folder)
         {
-            const std::filesystem::path storage = std::filesystem::temp_directory_path() / "bkrnl-tests-storage";
-            std::filesystem::remove_all(storage);
+            const TemporaryDirectory directory;
+            const auto& storage = directory.GetPath();
             if (folder != "Partition1")
             {
                 std::filesystem::create_directories(storage / folder);
@@ -255,7 +325,7 @@ namespace bkrnl::tests
             const bjit::guest::Address markerPage = Markers & ~0xFFFu;
             const bool tracked = machine.TrackWrites(markerPage, 0x1000).has_value();
             const auto stop = Run(machine, KernelOptions{ .DiscRoot = {}, .StorageRoot = storage, .Log = {}, .Widescreen = true });
-            BKRNL_CHECK(stop && stop->Reason == bjit::guest::StopReason::ThreadExit);
+            BKRNL_CHECK(stop && IsNormalStop(*stop));
             if (tracked)
             {
                 std::vector<bjit::guest::AddressRange> written;
@@ -275,7 +345,6 @@ namespace bkrnl::tests
                 written.read(contents, 4);
                 BKRNL_CHECK(std::string_view(contents) == "XBOX");
             }
-            std::filesystem::remove_all(storage);
         }
 
         /// Runs the Files.s title on a partition in its own folder.

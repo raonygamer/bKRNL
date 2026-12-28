@@ -1,8 +1,8 @@
 #include "Check.hpp"
 
-#include "crypto/SHA1.hpp"
-#include "rtl/DOSErrors.hpp"
-#include "rtl/TimeFields.hpp"
+#include <bkrnl/crypto/SHA1.hpp>
+#include <bkrnl/rtl/DOSErrors.hpp>
+#include <bkrnl/rtl/TimeFields.hpp>
 
 #include <string_view>
 

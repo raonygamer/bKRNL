@@ -60,7 +60,7 @@ The libraries that drive the console's hardware, such as Direct3D and DirectSoun
 
 | Subsystem | Covers |
 | --- | --- |
-| Memory | The Xbox address space, with physical memory seen both cached and write-combined, a physical page budget, pool, contiguous and virtual memory |
+| Memory | A 4 GiB commit budget shared by virtual memory, kernel stacks, pool and contiguous allocations. The cached and write-combined views share a 64 MiB physical window |
 | Dispatcher | Waits on events, semaphores, mutants, timers and threads; DPCs on a kernel DPC thread; alertable waits and user APCs |
 | Objects | Handles, pointer references, named objects and the object types |
 | Threads | Thread creation, suspension, priorities, IRQL, and the end of the title when its last thread ends; host threads that call title code through `bjit::guest::Machine::Call` become kernel threads of their own, with the image's TLS, until they exit |

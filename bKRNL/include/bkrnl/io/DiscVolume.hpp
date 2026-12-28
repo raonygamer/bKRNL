@@ -1,6 +1,8 @@
 #pragma once
 
-#include "io/Volume.hpp"
+#include <bkrnl/Export.hpp>
+
+#include <bkrnl/io/Volume.hpp>
 
 #include <bkrnl/DiscImage.hpp>
 
@@ -9,7 +11,7 @@
 namespace bkrnl
 {
     /// The volume of a disc image, which is read-only: every change fails as AccessDenied.
-    class DiscVolume final : public Volume
+    class BKRNL_API DiscVolume final : public Volume
     {
     public:
         /// Makes the volume of an image.

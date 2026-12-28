@@ -3,6 +3,8 @@
 #include "Status.hpp"
 #include "time/Clock.hpp"
 
+#include <bkrnl/threads/EntryPoints.hpp>
+
 #include <algorithm>
 #include <array>
 #include <cstring>
@@ -13,14 +15,6 @@ namespace bkrnl
 {
     namespace
     {
-        /// Where threads return from their start routine, which ends them with the routine's
-        /// result.
-        ///
-        /// @note It lies in the flash ROM window, which titles never execute, below bJIT's own
-        ///       addresses there.
-        constexpr bjit::guest::Address ThreadReturnAddress = 0xFFFFFFE0;
-        /// The DPC thread's start routine, in the flash ROM window like ThreadReturnAddress.
-        constexpr bjit::guest::Address DPCThreadAddress = 0xFFFFFFD0;
         /// The smallest stack a thread gets, whatever the title asks for.
         constexpr std::uint32_t MinimumStackSize = 0x10000;
         /// The most times a thread may be suspended at once, MAXIMUM_SUSPEND_COUNT.
