@@ -3,6 +3,7 @@
 #include <bkrnl/DiscImage.hpp>
 #include <bkrnl/Export.hpp>
 #include <bkrnl/Log.hpp>
+#include <bkrnl/io/ProvidedFiles.hpp>
 
 #include <bjit/Error.hpp>
 #include <bjit/guest/Machine.hpp>
@@ -47,6 +48,9 @@ namespace bkrnl
         std::filesystem::path DiscRoot = {};
         /// The title's disc as an image, which it sees as \\Device\\CdRom0.
         std::shared_ptr<const DiscImage> Disc = {};
+        /// Files the title finds on its disc beside those it holds, or in place of them, which
+        /// may change while it runs. Without a disc they are not served.
+        std::shared_ptr<const ProvidedFiles> DiscFiles = {};
         /// The folder that holds the hard disk's partitions, one subfolder each, named
         /// Partition1 to Partition7.
         ///

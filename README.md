@@ -33,6 +33,7 @@ The kernel is written once, over a small host backend per platform; see [CONVENT
 | --- | --- |
 | `Disc` | The title's disc as a `DiscImage`, which it sees as `\Device\CdRom0` |
 | `DiscRoot` | Without `Disc`, the folder the title sees as its disc |
+| `DiscFiles` | Files served over the disc's, by path, which the embedder can add and take away while the title runs |
 | `StorageRoot` | The folder for the hard disk: `Partition1` to `Partition7` as subfolders, or for a partition without its folder, the one named for its drive letter (`E`, `C`, `X`, `Y`, `Z`, `F`, `G`), and the disk's own sectors in `Partition0.bin` |
 | `Log` | Receives the title's `DbgPrint` output and the kernel's diagnostics; standard error without one |
 | `LogCategories` | What `Log` receives (below); `Kernel::SetLogCategories` changes them later |
@@ -51,6 +52,10 @@ By default, `Log` receives the title's debug output and the kernel's diagnostics
 It reads the directories once as it opens the image, in a few milliseconds. Each read of a file is then one read of the image where the file lies, so the title streams its films and sounds from it as from a folder.
 
 An embedder reads files from it too, such as the title's `default.xbe`, and asks which it has with `contains`, which reads none.
+
+### Provided files
+
+`ProvidedFiles` (`<bkrnl/io/ProvidedFiles.hpp>`) holds files that exist only in the embedder's memory. The title opens, reads and queries one as if the disc held it, in place of the disc's own where both have the path. Several paths can share one file. Its bytes are composed once, by the first thread to need them, and an open handle keeps them after the path is removed. Directory listings show the disc alone.
 
 ## What it implements
 

@@ -2,6 +2,7 @@
 #include "TemporaryDirectory.hpp"
 
 #include <bkrnl/io/DiscVolume.hpp>
+#include <bkrnl/io/OverlayVolume.hpp>
 
 #include <bkrnl/DiscImage.hpp>
 
@@ -189,6 +190,69 @@ namespace bkrnl::tests
             const TemporaryDirectory directory;
             const std::filesystem::path path = WriteImage(directory, "redump", BuildVolume(), DiscVolumeOffset);
             CheckImage(path);
+        });
+
+        /// Checks that provided files stand beside and over a disc's, by any case and with the
+        /// directories their paths need, are composed once however many paths and opens there
+        /// are, and stay readable once removed.
+        const TestCase ProvidedOverDisc("Provided files are served over the disc's", []
+        {
+            const TemporaryDirectory directory;
+            const auto image = DiscImage::Open(WriteImage(directory, "overlay", BuildVolume(), 0));
+            BKRNL_CHECK(image);
+            if (!image)
+            {
+                return;
+            }
+            const auto files = std::make_shared<ProvidedFiles>();
+            const OverlayVolume volume(std::make_unique<DiscVolume>(*image), files);
+            BKRNL_CHECK(volume.List({})->size() == 3 && volume.Status("Media\\Intro.xmv")->Size == IntroSize);
+
+            int composed = 0;
+            const auto gun = std::make_shared<ProvidedFile>([&composed]
+            {
+                composed++;
+                return std::vector<std::byte>(5000, std::byte{ 7 });
+            });
+            files->Add("Levels/Level_00/Guns/New.db", gun);
+            files->Add("media\\new.db", gun);
+            files->Add("B.TXT", std::make_shared<ProvidedFile>([]
+            {
+                return std::vector<std::byte>(3, std::byte{ 1 });
+            }));
+            BKRNL_CHECK(composed == 0 && files->GetPaths().size() == 3);
+            const auto status = volume.Status("LEVELS\\level_00\\guns\\NEW.DB");
+            BKRNL_CHECK(status && status->Size == 5000 && status->AllocationSize == 3 * Sector && status->ReadOnly && !status->Directory);
+            BKRNL_CHECK(volume.Status("levels\\level_00")->Directory);
+            BKRNL_CHECK(volume.Status("levels\\level_01").error() == host::FileError::PathNotFound);
+            BKRNL_CHECK(volume.Status("b.txt")->Size == 3);
+            BKRNL_CHECK(volume.Open("levels\\level_00", host::OpenMode::Existing, false, false).error() == host::FileError::IsDirectory);
+            BKRNL_CHECK(volume.Open("media\\new.db", host::OpenMode::Existing, true, false).error() == host::FileError::AccessDenied);
+
+            const auto root = volume.List({});
+            BKRNL_CHECK(root && root->size() == 4 && (*root)[0].Status.Size == 3 && (*root)[3].Name == "Levels" && (*root)[3].Status.Directory);
+            const auto media = volume.List("Media");
+            BKRNL_CHECK(media && media->size() == 2 && (*media)[1].Name == "new.db" && (*media)[1].Status.Size == 5000);
+            const auto guns = volume.List("levels\\level_00\\guns");
+            BKRNL_CHECK(guns && guns->size() == 1 && (*guns)[0].Name == "New.db");
+
+            const auto file = volume.Open("levels\\level_00\\guns\\new.db", host::OpenMode::Existing, false, false);
+            BKRNL_CHECK(file && composed == 1);
+            BKRNL_CHECK(files->Remove("LEVELS\\LEVEL_00\\GUNS\\NEW.DB") == gun && !files->Remove("levels"));
+            BKRNL_CHECK(!volume.Status("levels") && !volume.Open("levels\\level_00\\guns\\new.db", host::OpenMode::Existing, false, false));
+            if (file)
+            {
+                std::byte buffer[100] = {};
+                BKRNL_CHECK((*file)->Read(4950, buffer) == 50u && buffer[49] == std::byte{ 7 } && (*file)->Read(5000, buffer) == 0u);
+            }
+
+            // A file whose maker goes away before anyone reads it is empty, not a crash.
+            const ProvidedFile abandoned([]
+            {
+                return std::vector<std::byte>(1);
+            });
+            abandoned.Abandon();
+            BKRNL_CHECK(abandoned.GetContents().empty());
         });
 
         /// Checks that DiscImage::Open refuses a file without an Xbox volume, and a file that

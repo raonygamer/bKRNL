@@ -33,6 +33,8 @@ set(BKRNL_SOURCES
     src/io/IOExports.cpp
     src/io/IOQueue.cpp
     src/io/ObjectNamespace.cpp
+    src/io/OverlayVolume.cpp
+    src/io/ProvidedFiles.cpp
     src/io/XDVDFS.cpp
     src/memory/ContiguousMemory.cpp
     src/memory/KernelData.cpp

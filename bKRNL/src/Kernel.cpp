@@ -18,6 +18,7 @@
 #include "rtl/RtlExports.hpp"
 #include "threads/ThreadManager.hpp"
 #include <bkrnl/io/DiscVolume.hpp>
+#include <bkrnl/io/OverlayVolume.hpp>
 
 #include <algorithm>
 #include <array>
@@ -133,6 +134,10 @@ namespace bkrnl
         else if (!kernel.Options.DiscRoot.empty())
         {
             disc = std::make_unique<HostVolume>(kernel.Options.DiscRoot, HostVolume::Layout::ReadOnlyFolder);
+        }
+        if (disc && kernel.Options.DiscFiles)
+        {
+            disc = std::make_unique<OverlayVolume>(std::move(disc), kernel.Options.DiscFiles);
         }
         kernel.Names.Initialize(kernel.Memory.GetKernelData(), std::move(disc), kernel.Options.StorageRoot);
         auto callbacks = machine.SetExecutionCallbacks({
